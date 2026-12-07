@@ -1,0 +1,23 @@
+namespace Osysharp.Reports;
+
+/// One headline figure — its label, its value large in the mono face, a line on what it counts, and its change against
+/// the period before: in the success colour when it is good news, the danger colour when it is bad, quiet when flat.
+internal component ReportFigure(string label, string value, string hint = "", string change = "", bool good = true,
+                              bool last = false, bool flat = false, Action? onOpen = null) {
+  render {
+    Stack(gap: 1, px: 4, py: 3, borderLW: 1, borderTW: 1, border: Colors.Border, role: UiRole.Group, label: label + ": " + value) {
+      Text(label, fontSize: FontSize.Caption, fontWeight: FontWeight.Medium, color: Colors.TextSecondary, whiteSpace: WhiteSpace.Nowrap);
+      Text(value, fontSize: FontSize.Heading, fontWeight: FontWeight.Medium,
+           fontVariant: FontVariant.TabularNums, letterSpacing: "-0.02em", whiteSpace: WhiteSpace.Nowrap);
+      if (change != "") {
+        Text(change, fontSize: FontSize.Caption, fontVariant: FontVariant.TabularNums,
+             color: flat ? Colors.TextMuted : (good ? Colors.Success : Colors.Danger));
+      }
+      if (hint != "") { Text(hint, fontSize: FontSize.Caption, color: Colors.TextMuted); }
+      // A figure that opens the rows it counts says so under it.
+      if (onOpen != null) {
+        Row() { Button("Show the rows", onPress: onOpen!, size: Size.Sm, tone: Tone.Ghost, announceAs: "Show the rows behind " + label); }
+      }
+    }
+  }
+}

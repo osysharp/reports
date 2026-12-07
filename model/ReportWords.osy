@@ -1,0 +1,247 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.Charts;
+
+/// The words, figures and labels a report is read in — a field's trail, a filter or a grouping as a sentence, a cell as
+/// its reader reads it, a chart's labels and values. Pure: none of these reads the data store.
+public static class ReportWords {
+  /// A field's trail as a person reads it — "Order › Café › Region".
+  internal static string TrailText(ExploreField? f) { return f == null ? "" : String.Join(" › ", f.Trail); }   // no field picked yet: nothing to say
+
+  /// Where a field sits, without its own name — "Order › Café". What the picker shows beside the field's label.
+  internal static string TrailOf(ExploreField f) {
+    if (f.Trail.Length <= 1) { return ""; }
+    return String.Join(" › ", f.Trail.Take(f.Trail.Length - 1));
+  }
+
+  /// Where a field sits, in the APP's words — "Ticket › Company" rather than the model's "Ticket › Organization": the
+  /// root by the source's noun, each step by `ReportSource.FieldWord`.
+  internal static string TrailIn(ExploreField f, ReportSource source) {
+    if (f.Trail.Length <= 1) { return ""; }
+    var parts = f.Path.Split('.');
+    List<string> words = [source.Noun == "" ? f.Trail[0] : source.Noun.Substring(0, 1).ToUpper() + source.Noun.Substring(1)];
+    for (var i = 1; i < f.Trail.Length - 1; i = i + 1) {
+      words.Add(ReportSource.FieldWord(source, String.Join(".", parts.Take(i)), f.Trail[i]));
+    }
+    return String.Join(" › ", words);
+  }
+
+  /// The field at `path`, or null when this reader cannot reach it.
+  internal static ExploreField? FieldNamed(List<ExploreField> fields, string path) {
+    return fields.FirstOrDefault(f => f.Path == path);
+  }
+
+  /// What a filter says, as a sentence — "Status is Placed or Roasting", "Kilos is at least 5", "Café is Larkspur".
+  public static string FilterWords(ExploreFilter f, List<ExploreField> fields) {
+    var field = FieldNamed(fields, f.Field);
+    var name = field == null ? f.Field : TrailWords(field);
+    var shown = f.Labels.Length == f.Values.Length && f.Labels.Length > 0 ? f.Labels : f.Values;
+    var through = field != null && field.Through != "" ? $" ({f.Through.Label})" : "";
+    if (f.Op == FilterOp.IsEmpty) { return $"{name} is empty{through}"; }
+    if (f.Op == FilterOp.HasValue) { return $"{name} has a value{through}"; }
+    if (f.Op == FilterOp.Between && shown.Length == 2) { return $"{name} between {shown[0]} and {shown[1]}{through}"; }
+    if (f.Op == FilterOp.IsAnyOf) {
+      if (shown.Length == 1) { return $"{name} is {shown[0]}{through}"; }
+      var head = String.Join(", ", shown.Take(shown.Length - 1));
+      return $"{name} is {head} or {shown[shown.Length - 1]}{through}";
+    }
+    return $"{name} {f.Op.Label} {(shown.Length > 0 ? shown[0] : "")}{through}";
+  }
+
+  /// A field named as a chip names it — its own label, after the relation it is reached by when that is not the root
+  /// ("Café › Region", "Customer › NPS"). Both are the trail's own words, so both are in the reader's language (a custom
+  /// field's name is a person's, kept as they wrote it), and the arrow reads the same way in every language — where
+  /// "Café region" puts the words in an order only some languages use.
+  internal static string TrailWords(ExploreField? f) {
+    if (f == null) { return ""; }     // no field picked yet
+    if (f.Depth == 0 || f.Trail.Length < 2) { return f.Label; }
+    return $"{f.Trail[f.Trail.Length - 2]} › {f.Label}";
+  }
+
+  /// What a grouping says — "Region", "Placed, by week".
+  internal static string GroupWords(ExploreGroup g, List<ExploreField> fields, ReportSource source) {
+    foreach (var d in source.Dimensions) { if (d.Field == g.Field && d.Label != "") { return BucketWords(d.Label, g.Bucket); } }
+    var field = FieldNamed(fields, g.Field);
+    return BucketWords(field == null ? g.Field : TrailWords(field), g.Bucket);
+  }
+
+  private static string BucketWords(string name, TimeBucket? bucket) {
+    if (bucket == null) { return name; }
+    return $"{name}, by {bucket!.Value.Label.ToLower()}";
+  }
+
+  /// What a measure says — its curated label, or "Average kilos", "Median time to ship".
+  internal static string MeasureWords(ExploreMeasure m, List<ExploreField> fields, ReportSource source) {
+    foreach (var c in source.Measures) { if (c.Measure.Name == m.Name && c.Label != "") { return c.Label; } }
+    var field = FieldNamed(fields, m.Field);
+    var what = field == null ? m.Field : TrailWords(field).ToLower();
+    if (m.Kind == MeasureKind.Count) { return source.Nouns; }
+    if (m.Kind == MeasureKind.Percentile) { return $"{Math.Round(m.Fraction * 100m)}th percentile of {what}"; }
+    if (m.Kind == MeasureKind.Distinct) { return $"Different {what}"; }
+    return $"{m.Kind.Label} {what}";
+  }
+
+  /// A short glyph for a field's kind, so a list of fifty fields can be scanned by what each holds.
+  internal static string KindMark(FieldKind k) {
+    if (k == FieldKind.Number) { return "#"; }
+    if (k == FieldKind.Date) { return "◷"; }
+    if (k == FieldKind.Duration) { return "⧗"; }
+    if (k == FieldKind.Flag) { return "✓"; }
+    if (k == FieldKind.Choice) { return "≡"; }
+    if (k == FieldKind.Reference) { return "↗"; }
+    return "Aa";
+  }
+
+  /// A measure's one-line hint, from the source.
+  internal static string HintOf(ExploreColumn c, ReportSource source) {
+    foreach (var m in source.Measures) { if (m.Measure.Name == c.Name) { return m.Hint; } }
+    return "";
+  }
+
+  /// The group at `path` — its indexes from the top, "/"-separated ("" is the top).
+  internal static ExploreFilterGroup GroupAt(ExploreFilterGroup top, string path) {
+    if (path == "") { return top; }
+    var group = top;
+    foreach (var part in path.Split('/')) {
+      var at = Convert.ToInt(part);
+      if (at < 0 || at >= group.Groups.Count) { return group; }
+      group = group.Groups[at];
+    }
+    return group;
+  }
+
+  /// A group as one sentence — "Status is Open and (Priority is High or Tier is Enterprise)". "" for an empty group.
+  public static string GroupSentence(ExploreFilterGroup g, List<ExploreField> fields) {
+    List<string> parts = [];
+    foreach (var f in g.Filters) { parts.Add(FilterWords(f, fields)); }
+    foreach (var inner in g.Groups) {
+      var said = GroupSentence(inner, fields);
+      if (said != "") { parts.Add("(" + said + ")"); }
+    }
+    return String.Join(g.Match == FilterMatch.All ? " and " : " or ", parts);
+  }
+
+  /// "Orders more than 2", "Time to ship at least 1 d".
+  internal static string HavingWords(ExploreHaving h, List<ExploreMeasure> measures, List<ExploreField> fields, ReportSource source) {
+    var m = measures.FirstOrDefault(x => x.Name == h.Measure);
+    var what = m == null ? h.Measure : MeasureWords(m, fields, source);
+    var shown = h.Labels.Length == h.Values.Length && h.Labels.Length > 0 ? h.Labels : h.Values;
+    if (h.Op == FilterOp.Between && shown.Length == 2) { return $"{what} between {shown[0]} and {shown[1]}"; }
+    return $"{what} {h.Op.Label} {(shown.Length > 0 ? shown[0] : "")}";
+  }
+
+  /// Is a measure read as a duration? Then its HAVING value is a length of time.
+  internal static bool IsDurationMeasure(ExploreMeasure m, List<ExploreField> fields) {
+    if (m.Since != "") { return true; }
+    var f = FieldNamed(fields, m.Field);
+    return f != null && f.Kind == FieldKind.Duration && m.Kind != MeasureKind.Distinct;
+  }
+
+  // ── reading a value ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /// A value as the table, the figures and the CSV all show it — ONE place, so an export says what the screen says.
+  public static string CellText(ExploreCell cell, FieldKind kind, FigureFormat format) {
+    if (cell.Empty) { return cell.Text != "" ? cell.Text : "–"; }
+    if (cell.Span != null) { return DurationWords(cell.Span!.Value); }
+    if (cell.Number != null) { return NumberWords(cell.Number!.Value, format); }
+    if (cell.Instant != null) { return $"{cell.Instant!.Value:d MMM yyyy}"; }
+    if (cell.Flag != null) { return cell.Flag!.Value ? "Yes" : "No"; }
+    // Nothing at all — a share of nothing, a value never given — reads as the empty cell does, never as a blank.
+    return cell.Text != "" ? cell.Text : "–";
+  }
+
+  /// A number as a figure reads it — 1,204 · 4.25 · 93.2%.
+  private static string NumberWords(decimal n, FigureFormat format) {
+    if (format == FigureFormat.Percent) { return Math.Round(n * 100m, 1).ToString("0.#") + "%"; }
+    if (format == FigureFormat.Count) { return Math.Round(n, 0).ToString("N0"); }
+    return Math.Round(n, 2).ToString("#,0.##");
+  }
+
+  /// A duration as a person reads it — "45 min", "3 h 20 min", "2 d 4 h". Minutes are the finest step a report shows.
+  internal static string DurationWords(TimeSpan d) {
+    var sign = d < TimeSpan.Zero ? "−" : "";
+    var a = d < TimeSpan.Zero ? TimeSpan.Zero - d : d;
+    var minutes = (int)Math.Round(a.TotalMinutes);
+    if (minutes < 60) { return sign + $"{minutes} min"; }
+    var hours = minutes / 60;
+    if (hours < 48) {
+      var rest = minutes % 60;
+      return rest == 0 ? sign + $"{hours} h" : sign + $"{hours} h {rest} min";
+    }
+    var days = hours / 24;
+    var h = hours % 24;
+    return h == 0 ? sign + $"{days} d" : sign + $"{days} d {h} h";
+  }
+
+  /// How a result column reads: a measure by its source's format, a grouping by its kind.
+  public static FigureFormat FormatOf(ExploreColumn column, ReportSource? source) {
+    if (source != null) {
+      foreach (var m in source.Measures) { if (m.Measure.Name == column.Name) { return m.Format; } }
+    }
+    if (column.Kind == FieldKind.Duration) { return FigureFormat.Duration; }
+    if (column.Kind == FieldKind.Date) { return FigureFormat.Date; }
+    return column.IsMeasure ? FigureFormat.Number : FigureFormat.Count;
+  }
+
+  /// A column's heading — the source's words for a measure or a grouping, else the field's own label.
+  public static string HeadingOf(ExploreColumn column, ReportSource? source) {
+    if (source != null) {
+      foreach (var m in source.Measures) { if (m.Measure.Name == column.Name && m.Label != "") { return m.Label; } }
+      foreach (var d in source.Dimensions) { if (d.Field == column.Field && !column.IsMeasure && d.Label != "") { return d.Label; } }
+    }
+    return column.Label;
+  }
+
+  /// The grid line every row of a report table shares — the grouping columns wide, the measures narrow — so the columns
+  /// line up from the heading down without a table element.
+  internal static string TableCols(ExploreResult result) {
+    List<string> parts = [];
+    foreach (var c in result.Columns) { parts.Add(c.IsMeasure ? "minmax(96px, 1fr)" : "minmax(150px, 2fr)"); }
+    return String.Join(" ", parts);
+  }
+
+  /// A trend's labels, as short as the bucket allows — "14:00", "3 Sep", "Sep 2026", "Q3 2026", "2026".
+  internal static string[] BucketLabels(List<ExploreRow> rows, int keyAt, TimeBucket bucket) {
+    List<string> labels = [];
+    foreach (var r in rows) {
+      var at = r.Cells[keyAt].Instant;
+      if (at == null) { labels.Add("–"); continue; }
+      var t = at!.Value;
+      if (bucket == TimeBucket.Hour) { labels.Add($"{t:HH:mm}"); }
+      else if (bucket == TimeBucket.Month) { labels.Add($"{t:MMM yyyy}"); }
+      else if (bucket == TimeBucket.Quarter) { labels.Add($"Q{(t.Month - 1) / 3 + 1} {t:yyyy}"); }
+      else if (bucket == TimeBucket.Year) { labels.Add($"{t:yyyy}"); }
+      else { labels.Add($"{t:d MMM}"); }
+    }
+    return labels.ToArray();
+  }
+
+  /// The words under each point of a chart — the grouping's cell, as the table writes it.
+  internal static string[] LabelsOf(List<ExploreRow> rows, ExploreResult result, int keyAt) {
+    List<string> labels = [];
+    foreach (var r in rows) { labels.Add(keyAt < 0 ? "" : CellText(r.Cells[keyAt], result.Columns[keyAt].Kind, FigureFormat.Date)); }
+    return labels.ToArray();
+  }
+
+  /// One measure's values down the rows, as a chart plots them.
+  internal static double[] SeriesOf(List<ExploreRow> rows, int at) {
+    List<double> values = [];
+    if (at < 0) { return values.ToArray(); }
+    foreach (var r in rows) { values.Add(ChartValue(r.Cells[at])); }
+    return values.ToArray();
+  }
+
+  /// A cell as a chart plots it — a number, or a duration in hours. An empty cell is zero on the chart and "–" in the table.
+  internal static double ChartValue(ExploreCell c) {
+    if (c.Number != null) { return Convert.ToDouble(c.Number!.Value); }
+    if (c.Span != null) { return c.Span!.Value.TotalHours; }
+    return 0.0;
+  }
+
+  /// Two measures share a chart only when they are read alike — counts with counts, durations with durations — or one
+  /// would flatten the other.
+  internal static bool SameScale(ExploreColumn a, ExploreColumn b, ReportSource? source) {
+    return FormatOf(a, source) == FormatOf(b, source);
+  }
+}

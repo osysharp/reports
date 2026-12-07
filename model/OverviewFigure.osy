@@ -1,0 +1,11 @@
+namespace Osysharp.Reports;
+
+/// One headline figure, in words.
+public class OverviewFigure {
+  public string Label = "";
+  public string Value = "";
+  public string Hint = "";
+  public string Change = "";
+  public bool Good = true;
+  public bool Flat = false;
+}

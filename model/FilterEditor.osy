@@ -1,0 +1,189 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// THE FILTER EDITOR for one field — the comparison and the value as the field's kind wants them: a choice's members to
+/// tick, a record searched for by name, a date range, a number or duration with is / between / more than / less than,
+/// words with contains / starts with / is, yes or no — and "is empty" / "has a value" where a field can be empty. Across
+/// a collection it says what it means: any, none or all of them.
+[Composable]
+internal component FilterEditor(string source, ExploreField field, ExploreFilter? existing, Action<ExploreFilter> onApply,
+                              Action onCancel) {
+  FilterOp op = FilterOp.Is;
+  CollectionUse through = CollectionUse.Any;
+  List<string> ticked = [];
+  List<string> tickedLabels = [];
+  string text = "";
+  decimal low = 0m;
+  decimal high = 0m;
+  TimeSpan lowSpan = TimeSpan.Zero;
+  TimeSpan highSpan = TimeSpan.Zero;
+  DateOnly? firstDay = null;
+  DateOnly? lastDay = null;
+  PeriodPreset datePreset = PeriodPreset.Last30Days;
+  bool yes = true;
+  string look = "";
+  List<ExploreChoice> found = [];
+  string problem = "";
+
+  on mount {
+    op = field.Kind == FieldKind.Choice || field.Kind == FieldKind.Reference ? FilterOp.IsAnyOf
+       : field.Kind == FieldKind.Text ? FilterOp.Contains
+       : field.Kind == FieldKind.Date ? FilterOp.Between
+       : field.Kind == FieldKind.Flag ? FilterOp.Is : FilterOp.AtLeast;
+    if (existing != null) {
+      op = existing!.Op;
+      through = existing!.Through;
+      ticked = existing!.Values.ToList();
+      tickedLabels = existing!.Labels.ToList();
+      if (existing!.Values.Length > 0) { text = existing!.Values[0]; }
+    }
+    if (field.Kind == FieldKind.Reference) { Look(); }
+  }
+
+  action Look() {
+    try { found = ReportQuery.Choices(source, field.Path, look); } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Tick(string value, string label) {
+    if (ticked.Contains(value)) {
+      var at = ticked.IndexOf(value);
+      List<string> keptValues = [];
+      List<string> keptLabels = [];
+      for (var i = 0; i < ticked.Count; i = i + 1) {
+        if (i != at) { keptValues.Add(ticked[i]); keptLabels.Add(i < tickedLabels.Count ? tickedLabels[i] : ticked[i]); }
+      }
+      ticked = keptValues;
+      tickedLabels = keptLabels;
+    } else {
+      var next = ticked.ToList(); next.Add(value); ticked = next;
+      var nextLabels = tickedLabels.ToList(); nextLabels.Add(label); tickedLabels = nextLabels;
+    }
+  }
+  action Compare(FilterOp o) { op = o; }
+  action Over(CollectionUse u) { through = u; }
+  action Answer(bool b) { yes = b; }
+  action DatePeriod(PeriodPreset p) { datePreset = p; }
+
+  action Apply() {
+    problem = "";
+    var f = new ExploreFilter { Field = field.Path, Op = op, Through = through };
+    if (op == FilterOp.IsEmpty || op == FilterOp.HasValue) { onApply(f); return; }
+    if (field.Kind == FieldKind.Choice || field.Kind == FieldKind.Reference) {
+      if (ticked.Count == 0) { problem = field.Kind == FieldKind.Choice ? "Tick at least one." : "Pick at least one."; return; }
+      f.Op = FilterOp.IsAnyOf;
+      f.Values = ticked.ToArray();
+      f.Labels = tickedLabels.ToArray();
+    } else if (field.Kind == FieldKind.Flag) {
+      f.Op = FilterOp.Is;
+      f.Values = [yes ? "true" : "false"];
+      f.Labels = [yes ? "yes" : "no"];
+    } else if (field.Kind == FieldKind.Text) {
+      if (text.Trim() == "") { problem = "Type the words to look for."; return; }
+      f.Values = [text.Trim()];
+      f.Labels = [$"“{text.Trim()}”"];
+    } else if (field.Kind == FieldKind.Date) {
+      if (datePreset == PeriodPreset.Custom && (firstDay == null || lastDay == null)) { problem = "Choose the first and the last day."; return; }
+      f.Op = FilterOp.Between;
+      f.Values = ReportPeriod.DateFilterValues(datePreset, firstDay, lastDay);
+      f.Labels = datePreset == PeriodPreset.Custom ? [$"{firstDay:d MMM yyyy}", $"{lastDay:d MMM yyyy}"] : [];
+      if (datePreset != PeriodPreset.Custom) {
+        f.Op = FilterOp.Between;
+        f.Labels = [datePreset.Label.ToLower(), ""];
+      }
+    } else if (field.Kind == FieldKind.Duration) {
+      f.Values = op == FilterOp.Between ? [$"{lowSpan}", $"{highSpan}"] : [$"{lowSpan}"];
+      f.Labels = op == FilterOp.Between ? [ReportWords.DurationWords(lowSpan), ReportWords.DurationWords(highSpan)] : [ReportWords.DurationWords(lowSpan)];
+    } else {
+      f.Values = op == FilterOp.Between ? [$"{low}", $"{high}"] : [$"{low}"];
+      f.Labels = f.Values;
+    }
+    onApply(f);
+  }
+
+  render {
+    Stack(gap: 4, w: "100%", p: 4, bg: Colors.Surface, rounded: Radius.Lg, borderW: 1, border: Colors.Primary,
+          role: UiRole.Region, label: $"Filter {field.Label}") {
+      Stack(gap: 0) {
+        Text($"Only where {ReportWords.TrailWords(field).ToLower()}…", fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold);
+        Text(ReportWords.TrailText(field), fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+      if (field.Through != "") {
+        Row(gap: 2, wrap: Wrapping.Wrap, role: UiRole.Group, label: $"Which {field.Through.ToLower()}") {
+          foreach (var u in CollectionUse.Members) {
+            Tab(u.Label, selected: through == u, onPress: () => Over(u));
+          }
+        }
+      }
+      if (field.Kind == FieldKind.Choice) {
+        Row(gap: 2, wrap: Wrapping.Wrap, role: UiRole.Group, label: "Values") {
+          foreach (var c in field.Choices) {
+            ChoiceTick(field.ChoiceLabels[field.Choices.IndexOf(c)], ticked.Contains(c),
+                       () => Tick(c, field.ChoiceLabels[field.Choices.IndexOf(c)]));
+          }
+        }
+      }
+      if (field.Kind == FieldKind.Reference) {
+        Row(gap: 2, align: Align.End, wrap: Wrapping.Wrap) {
+          Box(grow: 1, minW: "200px") { Field($"Find a {field.Label.ToLower()}", value: look, onEnter: Look, placeholder: "A name…"); }
+          Button("Search", onPress: Look, tone: Tone.Default);
+        }
+        Stack(gap: 1, maxH: "220px", overflowY: Overflow.Auto, role: UiRole.Group, label: "Records") {
+          if (found.Count == 0) { Text("Nothing by that name that you may read.", fontSize: FontSize.Label, color: Colors.TextMuted); }
+          foreach (var c in found) {
+            ChoiceTick(c.Text, ticked.Contains($"{c.Id}"), () => Tick($"{c.Id}", c.Text));
+          }
+        }
+      }
+      if (field.Kind == FieldKind.Flag) {
+        Tabs() {
+          Tab("Yes", selected: yes, onPress: () => Answer(true));
+          Tab("No", selected: !yes, onPress: () => Answer(false));
+        }
+      }
+      if (field.Kind == FieldKind.Text) {
+        Row(gap: 2, wrap: Wrapping.Wrap, role: UiRole.Group, label: "Compare") {
+          foreach (var o in [FilterOp.Contains, FilterOp.StartsWith, FilterOp.Is]) { Tab(o.Label, selected: op == o, onPress: () => Compare(o)); }
+        }
+        Field("Words", value: text, onEnter: Apply);
+      }
+      if (field.Kind == FieldKind.Date) {
+        Row(gap: 2, wrap: Wrapping.Wrap, role: UiRole.Group, label: "When") {
+          foreach (var p in [PeriodPreset.Today, PeriodPreset.ThisWeek, PeriodPreset.Last30Days, PeriodPreset.ThisQuarter, PeriodPreset.Custom]) {
+            Tab(p.Label, selected: datePreset == p, onPress: () => DatePeriod(p));
+          }
+        }
+        if (datePreset == PeriodPreset.Custom) {
+          Row(gap: 3, wrap: Wrapping.Wrap) {
+            DatePicker("From", value: firstDay);
+            DatePicker("To", value: lastDay);
+          }
+        }
+      }
+      if (field.Kind == FieldKind.Number || field.Kind == FieldKind.Duration) {
+        Row(gap: 2, wrap: Wrapping.Wrap, role: UiRole.Group, label: "Compare") {
+          foreach (var o in [FilterOp.Is, FilterOp.Between, FilterOp.Above, FilterOp.Below]) { Tab(o.Label, selected: op == o, onPress: () => Compare(o)); }
+        }
+        Row(gap: 3, wrap: Wrapping.Wrap, align: Align.End) {
+          if (field.Kind == FieldKind.Number) {
+            DecimalField(op == FilterOp.Between ? "From" : "Value", value: low);
+            if (op == FilterOp.Between) { DecimalField("To", value: high); }
+          } else {
+            DurationField(op == FilterOp.Between ? "From" : "Length", value: lowSpan);
+            if (op == FilterOp.Between) { DurationField("To", value: highSpan); }
+          }
+        }
+      }
+      if (field.Kind != FieldKind.Flag) {
+        Row(gap: 2, wrap: Wrapping.Wrap, role: UiRole.Group, label: "Empty or not") {
+          Tab("is empty", selected: op == FilterOp.IsEmpty, onPress: () => Compare(FilterOp.IsEmpty));
+          Tab("has a value", selected: op == FilterOp.HasValue, onPress: () => Compare(FilterOp.HasValue));
+        }
+      }
+      if (problem != "") { Text(problem, color: Colors.Danger, fontSize: FontSize.Label, role: UiRole.Alert); }
+      Row(gap: 2) {
+        Button("Apply filter", onPress: Apply, tone: Tone.Primary);
+        Button("Cancel", onPress: onCancel, tone: Tone.Ghost);
+      }
+    }
+  }
+}

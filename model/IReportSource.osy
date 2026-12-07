@@ -1,0 +1,13 @@
+namespace Osysharp.Reports;
+
+/// One thing the app reports on, found without being listed — every class in the app implementing it is a source:
+///
+///     public class OrderReports : IReportSource {
+///       public ReportSource Describe() { return new ReportSource { Key = "orders", Root = Explore.Root<Order>(), … }; }
+///     }
+///
+/// ⚑ NOT AN APP SETTING: a setting may hold credentials, so nothing read from one may reach a page — and a builder has to
+///   show the source's words. A source is plain words and paths, and discovered (`App.Implementations`) instead.
+public interface IReportSource {
+  ReportSource Describe();
+}

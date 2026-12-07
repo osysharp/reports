@@ -48,7 +48,7 @@ void a_branch_naming_a_field_the_reader_cannot_read_refuses_the_report_instead_o
     // Bike OR on the owner's price list: leaving the second branch out would answer "bike", a narrower OR's wider cousin.
     var where = new ExploreFilterGroup { Match = FilterMatch.Any,
       Filters = [Is("Courier", "Bike"), Is("Cafe.PriceList.Name", "Wholesale 2026")] };
-    var a = RunSourceReport("orders", Orders([Curated("orders")], where: where), PeriodPreset.Last30Days);
+    var a = ReportAnswer.Run("orders", Orders([Curated("orders")], where: where), PeriodPreset.Last30Days);
     Assert.Equal(0, a.Result.Rows.Count);
     Assert.Contains("Cafe.PriceList.Name", a.Result.Unreachable);
   }
@@ -58,7 +58,7 @@ void a_branch_naming_a_field_the_reader_cannot_read_refuses_the_report_instead_o
 [runas(Olle)]
 void show_groups_where_a_count_is_more_than_a_number() {
   // Regions with more than two orders: only the City (3).
-  var a = RunSourceReport("orders", Orders([Curated("orders")],
+  var a = ReportAnswer.Run("orders", Orders([Curated("orders")],
                                            groups: [new ExploreGroup { Field = Explore.Path<Order>(o => o.Cafe.Region) }],
                                            having: [new ExploreHaving { Measure = "orders", Op = FilterOp.Above, Values = ["2"] }]),
                           PeriodPreset.Last30Days);
@@ -69,7 +69,7 @@ void show_groups_where_a_count_is_more_than_a_number() {
 [runas(Olle)]
 void show_groups_where_a_median_time_is_at_least_a_day() {
   // Median time to ship: the North 15 h (24 h and 6 h), the Coast 48 h, the City 24 h. At least a day: the City and the Coast.
-  var a = RunSourceReport("orders", Orders([Curated("orders"), Curated("shipMedian")],
+  var a = ReportAnswer.Run("orders", Orders([Curated("orders"), Curated("shipMedian")],
                                            groups: [new ExploreGroup { Field = Explore.Path<Order>(o => o.Cafe.Region) }],
                                            having: [new ExploreHaving { Measure = "shipMedian", Op = FilterOp.AtLeast, Values = ["1.00:00:00"] }]),
                           PeriodPreset.Last30Days);
@@ -79,8 +79,8 @@ void show_groups_where_a_median_time_is_at_least_a_day() {
 [Test(Roastery)]
 [runas(Olle)]
 void a_tree_reads_back_as_one_sentence() {
-  var fields = OpenReportDesk("orders")!.Fields;
+  var fields = ReportDesk.Open("orders")!.Fields;
   var where = new ExploreFilterGroup { Match = FilterMatch.All, Filters = [Is("Courier", "Bike")],
     Groups = [new ExploreFilterGroup { Match = FilterMatch.Any, Filters = [Is("Organic", "true"), Is("Status", "Shipped")] }] };
-  Assert.Equal("Courier is Bike and (Organic is true or Status is Shipped)", GroupSentence(where, fields));
+  Assert.Equal("Courier is Bike and (Organic is true or Status is Shipped)", ReportWords.GroupSentence(where, fields));
 }

@@ -1,0 +1,23 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// "Show groups where…" — conditions on the GROUPS by their measures (only cafés with more than ten orders), kept apart
+/// from the row conditions above so nobody mistakes one for the other.
+internal component HavingLine(List<ExploreHaving> having, List<ExploreMeasure> measures, List<ExploreField> fields, ReportSource source,
+                     bool adding, Action onAdd, Action<ExploreHaving> onApply, Action onCancel, Action<ExploreHaving> onRemove) {
+  live var usable = measures.Where(m => m.Kind != MeasureKind.Ratio).ToList();
+  render {
+    Stack(gap: 2, w: "100%", role: UiRole.Group, label: "Show groups where") {
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+        Text("Show groups where…", fontSize: FontSize.Caption, fontWeight: FontWeight.Semibold, color: Colors.TextSecondary);
+        if (having.Count == 0 && !adding) { Text("(all groups shown)", fontSize: FontSize.Label, color: Colors.TextMuted); }
+        foreach (var h in having) {
+          ReportChip(ReportWords.HavingWords(h, measures, fields, source), () => onRemove(h));
+        }
+        if (!adding && usable.Count > 0) { Button("Add", onPress: onAdd, size: Size.Sm, tone: Tone.Ghost); }
+      }
+      if (adding) { HavingEditor(usable, fields, source, onApply, onCancel); }
+    }
+  }
+}

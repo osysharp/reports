@@ -1,0 +1,23 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+//
+// ⚑ THE PERIOD IS THE SERVER'S. "Last 30 days" is read on the app's clock (Settings › Time and date, `Osysharp.TimeZone`),
+//   which only the server holds; the builder sends the preset and gets the answer with the period's words. The page never computes a day.
+
+/// What the builder opens with: the source in the app's words, every field the reader may reach from its root, and
+/// their saved reports.
+public class ReportDesk {
+  public ReportSource Source = new ReportSource();
+  public List<ExploreField> Fields = [];
+  public List<SavedReportLine> Saved = [];
+
+  /// The desk for the source filed under `key`, as the reader may reach it — null when the app has no such source.
+  [Authorize(ReadsReports)]
+  public static ReportDesk? Open(string key) {
+    var source = ReportSource.OfKey(key);
+    if (source == null) { return null; }
+    return new ReportDesk { Source = source, Fields = Explore.Fields(source.Root, 3, ReportSource.Pivots()), Saved = SavedReport.LinesFor(key) };
+  }
+}

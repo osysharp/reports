@@ -1,0 +1,111 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.TimeZone;
+
+/// An answer, with the period it covers in words — and, when asked, the same report over the period before it, for a
+/// figure's change.
+public class ReportAnswer {
+  public ExploreResult Result = new ExploreResult();
+  public ExploreResult? Before;
+  public string Period = "";
+  public string PeriodBefore = "";
+  public TimeBucket Bucket = TimeBucket.Day;
+
+  /// "+12%" — a figure's change against the period before (which the page names once, above the figures). "" when there is nothing to compare.
+  internal static string ChangeWords(ReportAnswer answer, ExploreColumn c, ReportSource source) {
+    if (answer.Before == null || answer.Before!.Rows.Count == 0 || answer.Result.Rows.Count == 0) { return ""; }
+    var i = answer.Result.Columns.FindIndex(x => x.Name == c.Name);
+    var now = answer.Result.Rows[0].Cells[i];
+    var then = answer.Before!.Rows[0].Cells[i];
+    var a = ReportWords.ChartValue(now);
+    var b = ReportWords.ChartValue(then);
+    if (now.Empty || then.Empty || b == 0.0) { return ""; }
+    var pct = Math.Round((a - b) / b * 100.0);
+    var sign = pct > 0 ? "+" : "";
+    return $"{sign}{pct}%";
+  }
+
+  /// No change against the period before — said in the quiet colour, neither good nor bad news.
+  internal static bool ChangeIsFlat(ReportAnswer answer, ExploreColumn c) {
+    if (answer.Before == null || answer.Before!.Rows.Count == 0 || answer.Result.Rows.Count == 0) { return false; }
+    var i = answer.Result.Columns.FindIndex(x => x.Name == c.Name);
+    return ReportWords.ChartValue(answer.Result.Rows[0].Cells[i]) == ReportWords.ChartValue(answer.Before!.Rows[0].Cells[i]);
+  }
+
+  /// Is the change good news? A rise, unless the source says a fall is good for this measure.
+  internal static bool ChangeIsGood(ReportAnswer answer, ExploreColumn c, ReportSource source) {
+    if (answer.Before == null || answer.Before!.Rows.Count == 0) { return true; }
+    var i = answer.Result.Columns.FindIndex(x => x.Name == c.Name);
+    var rose = ReportWords.ChartValue(answer.Result.Rows[0].Cells[i]) >= ReportWords.ChartValue(answer.Before!.Rows[0].Cells[i]);
+    foreach (var m in source.Measures) { if (m.Measure.Name == c.Name) { return rose == m.HigherIsBetter; } }
+    return true;
+  }
+
+  /// Runs `query` over the source filed under `key` for the period `preset` names (`first`/`last` for a custom one), on
+  /// the report clock: the source's date is kept to the period, a date grouping with no bucket of its own takes the
+  /// period's, and a trend gets a zero for every bucket nothing fell in — a quiet day is a zero on the chart, never a gap.
+  /// `compare`: also the period before it, for each figure's change.
+  [Authorize(ReadsReports)]
+  public static ReportAnswer Run(string key, ExploreQuery query, PeriodPreset preset, DateOnly? first = null,
+                                      DateOnly? last = null, bool compare = false) {
+    var source = ReportSource.OfKey(key);
+    if (source == null) { return new ReportAnswer { Result = new ExploreResult { Problem = "This app does not report on that." } }; }
+    var period = ReportPeriod.Resolve(preset, DateTime.UtcNow, AppClock.Current(), first, last);
+    var answer = new ReportAnswer { Result = ReportQuery.RunOver(source, query, period), Period = ReportPeriod.Words(period), Bucket = period.Bucket };
+    if (compare) {
+      var before = ReportPeriod.PreviousOf(period);
+      answer.Before = ReportQuery.RunOver(source, query, before);
+      answer.PeriodBefore = ReportPeriod.Words(before);
+    }
+    return answer;
+  }
+
+  /// THE ROWS A FIGURE COUNTS — a drill-through. The source's `RowFields` of every root row in the period that the report's
+  /// conditions admit, narrowed to one group (`row` of a result whose columns are `columns`: each grouped column's own
+  /// value) and by the measure `measure`'s own conditions (a ratio's are its denominator's), so the rows listed are exactly
+  /// the rows that figure counted. No `row`: the period's totals. At most `limit`; the answer says when there were more.
+  [Authorize(ReadsReports)]
+  public static ReportAnswer RunRows(string key, ExploreQuery query, string measure, PeriodPreset preset, DateOnly? first = null,
+                                    DateOnly? last = null, List<ExploreColumn>? columns = null, ExploreRow? row = null,
+                                    int limit = 200) {
+    var source = ReportSource.OfKey(key);
+    if (source == null) { return new ReportAnswer { Result = new ExploreResult { Problem = "This app does not report on that." } }; }
+    if (source.RowFields.Count == 0) {
+      return new ReportAnswer { Result = new ExploreResult { Problem = "This report does not list the rows it counts." } };
+    }
+    var period = ReportPeriod.Resolve(preset, DateTime.UtcNow, AppClock.Current(), first, last);
+    List<ExploreFilter> filters = columns == null || row == null ? [] : GroupNarrowing(columns!, row!, query.GroupBy, period);
+    var counted = ReportSource.MeasureNamed(query, source, measure);
+    if (counted != null && counted!.Kind == MeasureKind.Ratio) { counted = ReportSource.MeasureNamed(query, source, counted!.Denominator); }
+    if (counted != null) { foreach (var f in counted!.Where) { filters.Add(f); } }
+    var rows = new ExploreQuery { Root = source.Root, Columns = source.RowFields.ToArray(), Limit = limit,
+                                  Where = new ExploreFilterGroup { Filters = filters, Groups = [query.Where] } };
+    return new ReportAnswer { Result = ReportQuery.RunOver(source, rows, period), Period = ReportPeriod.Words(period), Bucket = period.Bucket };
+  }
+
+  /// The conditions that select ONE GROUP — `row` of a result whose columns are `columns` — for a drill-through: each
+  /// grouped column's own value (`ExploreCell.Key`), an empty value as "is empty", and a date bucket as its span on the
+  /// report's clock.
+  private static List<ExploreFilter> GroupNarrowing(List<ExploreColumn> columns, ExploreRow row, List<ExploreGroup> groups, ReportPeriod period) {
+    List<ExploreFilter> narrow = [];
+    for (var j = 0; j < columns.Count && j < row.Cells.Count; j++) {
+      var c = columns[j];
+      if (c.IsMeasure || c.Field == "") { continue; }
+      var cell = row.Cells[j];
+      if (cell.Empty) { narrow.Add(new ExploreFilter { Field = c.Field, Op = FilterOp.IsEmpty }); continue; }
+      // A date is grouped in buckets — the group's own, else the period's (as the report ran it) — so its rows are the
+      // bucket's span, not the one instant it starts at.
+      if (c.Kind == FieldKind.Date && cell.Instant != null) {
+        var grouped = groups.FirstOrDefault(g => g.Field == c.Field);
+        var bucket = grouped != null && grouped!.Bucket != null ? grouped!.Bucket!.Value : period.Bucket;
+        var start = cell.Instant!.Value;
+        narrow.Add(new ExploreFilter { Field = c.Field, Op = FilterOp.Between,
+                                       Values = [start.ToString("o"), ReportPeriod.BucketEnd(start, bucket, period).ToString("o")] });
+        continue;
+      }
+      narrow.Add(new ExploreFilter { Field = c.Field, Op = FilterOp.Is, Values = [cell.Key], Labels = [cell.Text] });
+    }
+    return narrow;
+  }
+}

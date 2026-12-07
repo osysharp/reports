@@ -1,0 +1,5 @@
+namespace Osysharp.Reports;
+
+/// Who reads reports — builds one, opens a saved one, exports it. `policy ReadsReports => IsStaff;`
+/// ⚑ A report shows each reader only the rows THEY may read; this policy decides who may open the builder at all.
+policy ReadsReports;

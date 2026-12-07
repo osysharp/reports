@@ -1,0 +1,40 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// The report's groupings, measures and filters, each a chip that reads as what it does, with an × to take it off.
+internal component ReportChips(List<ExploreGroup> groups, List<ExploreMeasure> measures,
+                      List<ExploreField> fields, ReportSource source, ReportAnswer? answer,
+                      Action<ExploreGroup> onUngroup, Action<ExploreGroup, TimeBucket> onBucket,
+                      Action<ExploreMeasure> onUnmeasure) {
+  live var unreachable = answer == null ? new List<string>() : answer!.Result.Unreachable.ToList();
+  render {
+    // THE QUESTION, AS A HEADLINE: what is counted, and what it is broken down by — "Tickets by Tier". The conditions
+    // sit under it in their own box; they narrow the question, they are not the question.
+    Stack(gap: 2, w: "100%", role: UiRole.Group, label: "What the report shows") {
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+        foreach (var m in measures) {
+          ReportChip(ReportWords.MeasureWords(m, fields, source), () => onUnmeasure(m), removable: measures.Count > 1,
+                     warn: unreachable.Contains(m.Field), big: true);
+        }
+        Text(groups.Count == 0 ? "for the whole period" : "by", fontSize: FontSize.Heading, color: Colors.TextMuted);
+        foreach (var g in groups) {
+          ReportChip(ReportWords.GroupWords(g, fields, source), () => onUngroup(g), warn: unreachable.Contains(g.Field), big: true);
+          if (g.Bucket != null) {
+            foreach (var b in [TimeBucket.Day, TimeBucket.Week, TimeBucket.Month]) {
+              Pressable(onClick: () => onBucket(g, b), label: $"By {b.Label.ToLower()}", px: 2, py: 1, rounded: Radius.Sm,
+                        fontSize: FontSize.Caption, color: g.Bucket == b ? Colors.Primary : Colors.TextMuted,
+                        fontWeight: g.Bucket == b ? FontWeight.Semibold : FontWeight.Regular) {
+                Text(b.Label.ToLower());
+              }
+            }
+          }
+        }
+      }
+      if (groups.Count == 0) {
+        Text("Pick a field and Group by to break it down; pick Total, Average or a percentile to measure it.",
+             fontSize: FontSize.Caption, color: Colors.TextMuted);
+      }
+    }
+  }
+}

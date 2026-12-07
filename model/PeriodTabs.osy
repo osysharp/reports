@@ -1,0 +1,60 @@
+namespace Osysharp.Reports;
+
+//
+// THE PAGE A TEAM OPENS EVERY MORNING: headline figures over a period with their change against the period before, how
+// the first of them moved, and a breakdown by any of the source's groupings — exportable, and a door into the builder
+// for every question the overview does not answer.
+//
+// ⚑ ONE OVERVIEW MAY READ SEVERAL SOURCES. A measure is named `"solved"` (the overview's own source) or
+//   `"promises:kept"` (another source's) — a support desk counts tickets on one root and promises kept on another. In
+//   the breakdown a second source joins on the grouping that has the SAME LABEL in it ("Agent" is the ticket's assignee
+//   in one and the promise's item's assignee in the other), matched by the record (or the words) each row is for. A
+//   source with no grouping of that name shows "–" in that column rather than a number for something else.
+// ⚑ ALL OF IT IS ONE SERVER CALL (`OverviewAnswer.Run`): every number is an aggregate query run as the reader, so two people
+//   opening it see each their own, and the page receives the figures and two small results — never the rows.
+
+/// The period presets as tabs — the overview's and the builder's.
+internal component PeriodTabs(PeriodPreset preset, Action<PeriodPreset> onPeriod, Action<DateOnly, DateOnly>? onDates = null,
+                            DateOnly? first = null, DateOnly? last = null) {
+  // Two days somebody chooses — offered when the screen takes them (`onDates`). The first defaults to a month ago.
+  bool choosing = false;
+  DateOnly? from = first;
+  DateOnly? to = last;
+  string problem = "";
+  // The fields follow the screen's days: opening a saved report, or choosing days, moves them — in place, so the tabs
+  // stay on the screen and are patched (a key on the dates used to rebuild the whole strip on every choice).
+  on change { from = first; to = last; }
+  action Choose() {
+    choosing = !choosing;
+    problem = "";
+    if (from == null) { from = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-29); }
+    if (to == null) { to = DateOnly.FromDateTime(DateTime.UtcNow); }
+  }
+  action Apply() {
+    problem = "";
+    if (from == null || to == null) { problem = "Choose both days."; return; }
+    if (to!.Value < from!.Value) { problem = "The last day is before the first."; return; }
+    choosing = false;
+    onDates!(from!.Value, to!.Value);
+  }
+  render {
+    Stack(gap: 2, w: "100%") {
+      Box(overflowX: Overflow.Auto, w: "100%") {
+        Tabs() {
+          foreach (var p in PeriodPreset.Members.Where(m => m != PeriodPreset.Custom)) {
+            Tab(ReportPeriod.ShortLabel(p), selected: p == preset, onPress: () => onPeriod(p));
+          }
+          if (onDates != null) { Tab("Dates…", selected: preset == PeriodPreset.Custom, onPress: Choose); }
+        }
+      }
+      if (choosing) {
+        Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap, label: "Choose the dates") {
+          DatePicker("First day", value: from);
+          DatePicker("Last day", value: to);
+          Button("Show these days", onPress: Apply, tone: Tone.Primary);
+          if (problem != "") { Text(problem, fontSize: FontSize.Label, color: Colors.Danger); }
+        }
+      }
+    }
+  }
+}

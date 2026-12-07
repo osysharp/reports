@@ -1,0 +1,32 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.Charts;
+
+//
+// ⚑ DENSE BUT CALM: the numbers carry the page. Figures and cells are set in the theme's mono face with tabular digits,
+//   right-aligned so a column of numbers reads down; headings are quiet; colour is kept for one thing — a change that is
+//   good or bad news. Everything is the app's theme (`Colors.*`, `Font.*`), so a report looks like the app it is in.
+
+/// A report's rows as a table: the groupings on the left in words, the measures on the right in figures. A row a person
+/// may open (`onRow`) is a button. Says so when the answer was cut at its limit.
+[Composable]
+internal component ReportTable(ExploreResult result, ReportSource? source = null, string label = "Report",
+                             Action<int>? onRow = null) {
+  live var cols = ReportWords.TableCols(result);
+  render {
+    Stack(gap: 0, w: "100%", overflowX: Overflow.Auto, role: UiRole.Grid, label: label) {
+      Box(display: Display.Grid, cols: cols, gap: 3, px: 3, py: 2, minW: "fit-content", bg: Colors.Sunken,
+          borderBW: 1, border: Colors.Border, position: Position.Sticky, top: 0, role: UiRole.GridRow) {
+        foreach (var c in result.Columns) {
+          Text(ReportWords.HeadingOf(c, source), fontSize: FontSize.Caption, fontWeight: FontWeight.Semibold, color: Colors.TextSecondary,
+               textAlign: c.IsMeasure ? TextAlign.End : TextAlign.Start, whiteSpace: WhiteSpace.Nowrap,
+               role: UiRole.ColumnHeader);
+        }
+      }
+      foreach (var row in result.Rows) {
+        ReportTableRow(row, result, source, cols, result.Rows.IndexOf(row), onRow);
+      }
+    }
+  }
+}

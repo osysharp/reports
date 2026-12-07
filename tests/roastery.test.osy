@@ -89,7 +89,7 @@ string RowText(ExploreResult r, int row) {
   List<string> cells = [];
   var source = OrderSource();
   for (var i = 0; i < r.Columns.Count; i = i + 1) {
-    cells.Add(CellText(r.Rows[row].Cells[i], r.Columns[i].Kind, FormatOf(r.Columns[i], source)));
+    cells.Add(ReportWords.CellText(r.Rows[row].Cells[i], r.Columns[i].Kind, ReportWords.FormatOf(r.Columns[i], source)));
   }
   return String.Join(" | ", cells);
 }
@@ -109,7 +109,7 @@ int CountWhere(ExploreFilter filter) {
 
 /// How many orders in the last 30 days match the conditions `where`.
 int CountIn(ExploreFilterGroup where) {
-  var a = RunSourceReport("orders", Orders([Curated("orders")], where: where), PeriodPreset.Last30Days);
+  var a = ReportAnswer.Run("orders", Orders([Curated("orders")], where: where), PeriodPreset.Last30Days);
   Assert.Equal("", a.Result.Problem);
   return Convert.ToInt(a.Result.Rows[0].Cells[0].Number!.Value);
 }

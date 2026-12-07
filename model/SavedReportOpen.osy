@@ -1,0 +1,15 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// What a saved report opens with — its query and its period.
+public class SavedReportOpen {
+  public Guid Id;
+  public string Name = "";
+  public bool Shared;
+  public ExploreQuery Query = new ExploreQuery();
+  public PeriodPreset Period = PeriodPreset.Last30Days;
+  /// The days of a chosen period (`PeriodPreset.Custom`).
+  public DateOnly? FirstDay;
+  public DateOnly? LastDay;
+}

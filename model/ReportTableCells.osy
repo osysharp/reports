@@ -1,0 +1,26 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.Charts;
+
+/// A row's cells, in the table's columns.
+internal component ReportTableCells(ExploreRow row, ExploreResult result, ReportSource? source, string cols) {
+  render {
+    Box(display: Display.Grid, cols: cols, gap: 3, px: 3, py: 2, minW: "fit-content", borderBW: 1, border: Colors.Border,
+        role: UiRole.GridRow) {
+      foreach (var j in Enumerable.Range(0, result.Columns.Count)) {
+        var c = result.Columns[j];
+        if (c.IsMeasure) {
+          Text(ReportWords.CellText(row.Cells[j], c.Kind, ReportWords.FormatOf(c, source)), fontSize: FontSize.Label,
+               fontVariant: FontVariant.TabularNums, textAlign: TextAlign.End, whiteSpace: WhiteSpace.Nowrap,
+               color: row.Cells[j].Empty ? Colors.TextMuted : Colors.OnSurface, role: UiRole.GridCell);
+        } else {
+          Text(ReportWords.CellText(row.Cells[j], c.Kind, ReportWords.FormatOf(c, source)), fontSize: FontSize.Body,
+               fontWeight: j == 0 ? FontWeight.Medium : FontWeight.Regular, minW: "0", overflow: Overflow.Hidden,
+               textOverflow: TextOverflow.Ellipsis, whiteSpace: WhiteSpace.Nowrap,
+               color: row.Cells[j].Empty ? Colors.TextMuted : Colors.OnSurface, role: UiRole.GridCell);
+        }
+      }
+    }
+  }
+}

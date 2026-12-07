@@ -1,0 +1,56 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// THE CONDITIONS, AS A TREE YOU CAN SEE: a group says its rule — "All of" or "Any of", pressed to flip — and holds its
+/// conditions as chips that read as sentences, and its own groups indented under a bracket on the start edge. Each
+/// group has "Add condition" (the next field picked to filter on goes in it) and "Add group". Past the third level a
+/// group shows as its one sentence, so a phone never has to fit a staircase.
+internal component FilterTree(ExploreFilterGroup group, string path, int depth, List<ExploreField> fields, ReportAnswer? answer,
+                     string target, Action<string, ExploreFilter> onRemove, Action<string> onAddCondition,
+                     Action<string> onAddGroup, Action<string> onRemoveGroup, Action<string> onFlip) {
+  live var unreachable = answer == null ? new List<string>() : answer!.Result.Unreachable.ToList();
+  live var empty = group.Filters.Count == 0 && group.Groups.Count == 0;
+  render {
+    Stack(gap: 2, w: "100%", pl: depth == 0 ? 0 : 3, borderLW: depth == 0 ? 0 : 2,
+          border: target == path && depth > 0 ? Colors.Primary : Colors.Border,
+          role: UiRole.Group, label: depth == 0 ? "Only rows where" : $"{group.Match.Label} these") {
+      Row(gap: 2, align: Align.Center, wrap: Wrapping.Wrap) {
+        Text(depth == 0 ? "Only" : "", fontSize: FontSize.Caption, fontWeight: FontWeight.Semibold, color: Colors.TextSecondary,
+             minW: depth == 0 ? "84px" : "0");
+        if (!empty || depth > 0) {
+          Pressable(onClick: () => onFlip(path), label: $"{group.Match.Label} — press to switch", px: 2, py: 1, rounded: Radius.Sm,
+                    bg: Colors.Muted, fontSize: FontSize.Caption, fontWeight: FontWeight.Semibold, display: Display.Flex,
+                    gap: 1, align: Align.Center) {
+            Text(group.Match.Label);
+            Icon(Icons.Updown, size: 12, color: Colors.TextMuted);
+          }
+        }
+        if (empty && depth == 0) {
+          Text("Every row in the period. Pick a field and Filter to narrow it.", fontSize: FontSize.Label, color: Colors.TextMuted);
+        }
+        if (depth >= 3 && !empty) {
+          Text(ReportWords.GroupSentence(group, fields), fontSize: FontSize.Label);
+        } else {
+          foreach (var f in group.Filters) {
+            ReportChip(ReportWords.FilterWords(f, fields), () => onRemove(path, f), warn: unreachable.Contains(f.Field));
+          }
+        }
+        Spacer();
+        Row(gap: 1, align: Align.Center, shrink: 0) {
+          Button("Add condition", onPress: () => onAddCondition(path), size: Size.Sm, tone: target == path ? Tone.Primary : Tone.Ghost);
+          if (depth < 3) { Button("Add group", onPress: () => onAddGroup(path), size: Size.Sm, tone: Tone.Ghost); }
+          if (depth > 0) {
+            IconButton("Remove this group", onPress: () => onRemoveGroup(path), size: Size.Sm, tone: Tone.Ghost) { Icon(Icons.Close, size: 14); }
+          }
+        }
+      }
+      if (depth < 3) {
+        foreach (var inner in group.Groups) {
+          FilterTree(inner, path == "" ? $"{group.Groups.IndexOf(inner)}" : $"{path}/{group.Groups.IndexOf(inner)}", depth + 1, fields,
+                     answer, target, onRemove, onAddCondition, onAddGroup, onRemoveGroup, onFlip);
+        }
+      }
+    }
+  }
+}

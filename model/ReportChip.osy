@@ -1,0 +1,19 @@
+namespace Osysharp.Reports;
+
+/// One chip: what it does in words, and an × that takes it off. `warn`: it names a field this reader cannot reach — it
+/// stays, marked, so the report says what it asked instead of quietly asking less.
+internal component ReportChip(string text, Action onRemove, bool removable = true, bool warn = false, bool big = false) {
+  render {
+    Row(gap: 1, align: Align.Center, pl: big ? 4 : 3, pr: removable ? 1 : (big ? 4 : 3), py: big ? 1 : 1, rounded: Radius.Pill,
+        bg: warn ? Colors.Danger.Subtle : Colors.Surface, borderW: 1, border: warn ? Colors.BorderDanger : Colors.Border,
+        maxW: "100%", role: UiRole.Group, label: text) {
+      Text(warn ? text + " — you cannot read this field" : text, fontSize: big ? FontSize.Heading : FontSize.Label,
+           fontWeight: big ? FontWeight.Semibold : FontWeight.Regular, whiteSpace: WhiteSpace.Nowrap,
+           overflow: Overflow.Hidden, textOverflow: TextOverflow.Ellipsis, minW: "0",
+           color: warn ? Colors.Danger : Colors.OnSurface);
+      if (removable) {
+        IconButton($"Remove {text}", onPress: onRemove, size: Size.Sm, tone: Tone.Ghost) { Icon(Icons.Close, size: 14); }
+      }
+    }
+  }
+}

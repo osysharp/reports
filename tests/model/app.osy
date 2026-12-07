@@ -119,7 +119,7 @@ public LineReport TheLineReport() {
   var r = new LineReport();
   r.Lines = new ReportMeasure { Label = "Lines", Hint = "Coffees on the orders.", Format = FigureFormat.Count,
                                 Measure = new ExploreMeasure { Name = "lines" } };
-  r.Source = Keyed(new ReportSource {
+  r.Source = ReportSource.Keyed(new ReportSource {
     Key = "lines", Title = "Order lines", Root = Explore.Root<OrderLine>(), Noun = "line", Nouns = "lines",
     Date = Explore.Path<OrderLine>(l => l.Order.PlacedAt),
     Measures = [r.Lines],
@@ -169,7 +169,7 @@ public OrderReport TheOrderReport() {
                                   HigherIsBetter = false,
                                   Measure = new ExploreMeasure { Name = "waiting",
                                     Where = [new ExploreFilter { Field = shipped, Op = FilterOp.IsEmpty }] } };
-  r.Source = Keyed(new ReportSource {
+  r.Source = ReportSource.Keyed(new ReportSource {
     Key = "orders", Title = "Orders", Root = Explore.Root<Order>(), Noun = "order", Nouns = "orders", Date = placed,
     // What a drill-through lists of each order it opens.
     RowFields = [Explore.Path<Order>(o => o.Cafe), placed, Explore.Path<Order>(o => o.Status)],

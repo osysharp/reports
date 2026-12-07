@@ -1,0 +1,24 @@
+namespace Osysharp.Reports;
+
+/// Totals for the period, as headline figures — each with its change against the period before it.
+internal component ReportTotals(ReportAnswer answer, ReportSource source, Action<string, string>? onOpen = null) {
+  render {
+    if (answer.PeriodBefore != "") {
+      Text($"Change against {answer.PeriodBefore}", fontSize: FontSize.Caption, color: Colors.TextMuted,
+           fontVariant: FontVariant.TabularNums, mb: -3);
+    }
+    ReportFigures(label: "Totals", count: answer.Result.Columns.Count) {
+      foreach (var c in answer.Result.Columns) {
+        var value = ReportWords.CellText(answer.Result.Rows[0].Cells[answer.Result.Columns.FindIndex(x => x.Name == c.Name)], c.Kind, ReportWords.FormatOf(c, source));
+        if (onOpen != null) {
+          ReportFigure(ReportWords.HeadingOf(c, source), value, hint: ReportWords.HintOf(c, source), change: ReportAnswer.ChangeWords(answer, c, source),
+                       good: ReportAnswer.ChangeIsGood(answer, c, source), flat: ReportAnswer.ChangeIsFlat(answer, c),
+                       onOpen: () => onOpen!(c.Name, ReportWords.HeadingOf(c, source)));
+        } else {
+          ReportFigure(ReportWords.HeadingOf(c, source), value, hint: ReportWords.HintOf(c, source), change: ReportAnswer.ChangeWords(answer, c, source),
+                       good: ReportAnswer.ChangeIsGood(answer, c, source), flat: ReportAnswer.ChangeIsFlat(answer, c));
+        }
+      }
+    }
+  }
+}

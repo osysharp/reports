@@ -42,7 +42,7 @@ void a_group_opens_its_rows_and_two_chosen_days_are_the_period() {
 [Test(Roastery)]
 void a_saved_reports_days_are_what_dates_offers() {
   runas (Olle) {
-    SaveReport("orders", "Mid September", Orders([Curated("orders")]), PeriodPreset.Custom, false,
+    SavedReport.SaveAs("orders", "Mid September", Orders([Curated("orders")]), PeriodPreset.Custom, false,
                new DateOnly(2026, 9, 10), new DateOnly(2026, 9, 15));
   }
   Ui.SignInAs(Olle);

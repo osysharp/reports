@@ -1,0 +1,15 @@
+namespace Osysharp.Reports;
+
+/// How a figure is read. ⚠ Appended, never inserted: a saved report stores it by position.
+public enum FigureFormat {
+  /// A whole number of things — 1,204.
+  [Label("Count")] Count,
+  /// A number with decimals — 4.25.
+  [Label("Number")] Number,
+  /// A share, stored as a fraction — 0.932 reads 93.2%.
+  [Label("Percent")] Percent,
+  /// A length of time — 1 h 12 min.
+  [Label("Duration")] Duration,
+  /// A day or an instant.
+  [Label("Date")] Date
+}

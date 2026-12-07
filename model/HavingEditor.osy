@@ -1,0 +1,46 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// The editor for one condition on the groups: which measure, how it compares, and the value as that measure reads.
+[SuppressWarning("cost-index-of-in-its-own-loop")]   // a report's measures — a handful, and the tab's number is what it chooses
+internal component HavingEditor(List<ExploreMeasure> measures, List<ExploreField> fields, ReportSource source, Action<ExploreHaving> onApply,
+                       Action onCancel) {
+  int which = 0;
+  FilterOp op = FilterOp.Above;
+  decimal amount = 0m;
+  TimeSpan span = TimeSpan.Zero;
+  action Choose(int i) { which = i; }
+  action Compare(FilterOp o) { op = o; }
+  action Apply() {
+    var m = measures[which];
+    var duration = ReportWords.IsDurationMeasure(m, fields);
+    onApply(new ExploreHaving { Measure = m.Name, Op = op,
+                                Values = [duration ? $"{span}" : $"{amount}"],
+                                Labels = [duration ? ReportWords.DurationWords(span) : $"{amount}"] });
+  }
+  render {
+    Stack(gap: 3, p: 4, bg: Colors.Surface, rounded: Radius.Lg, borderW: 1, border: Colors.Primary, role: UiRole.Region,
+          label: "Show groups where") {
+      Row(gap: 2, wrap: Wrapping.Wrap, role: UiRole.Group, label: "Measure") {
+        foreach (var m in measures) {
+          Tab(ReportWords.MeasureWords(m, fields, source), selected: measures.IndexOf(m) == which, onPress: () => Choose(measures.IndexOf(m)));
+        }
+      }
+      Row(gap: 2, wrap: Wrapping.Wrap, role: UiRole.Group, label: "Compare") {
+        foreach (var o in [FilterOp.Above, FilterOp.AtLeast, FilterOp.Below, FilterOp.AtMost]) {
+          Tab(o.Label, selected: op == o, onPress: () => Compare(o));
+        }
+      }
+      if (ReportWords.IsDurationMeasure(measures[which], fields)) {
+        DurationField("Length", value: span);
+      } else {
+        DecimalField("Value", value: amount);
+      }
+      Row(gap: 2) {
+        Button("Show these groups", onPress: Apply, tone: Tone.Primary);
+        Button("Cancel", onPress: onCancel, tone: Tone.Ghost);
+      }
+    }
+  }
+}

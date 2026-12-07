@@ -1,0 +1,8 @@
+namespace Osysharp.Reports;
+
+/// A grouping the app names — "Region", "Courier" — with the field it groups by.
+public class ReportDimension {
+  /// The path from the root — `Explore.Path<Order>(o => o.Customer.Region)`.
+  public string Field = "";
+  public string Label = "";
+}

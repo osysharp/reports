@@ -1,0 +1,41 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.Charts;
+
+/// The chart under a report: a trend when the first grouping is a date (columns for the first measure, a line for the
+/// second), bars for the first measure when it is a category — the twelve largest. Nothing when there is no grouping or
+/// no measure to draw.
+[Composable]
+internal component ReportChart(ExploreResult result, ReportSource? source = null, int height = 220, string title = "",
+                             TimeBucket bucket = TimeBucket.Day) {
+  live var keyAt = result.Columns.FindIndex(c => !c.IsMeasure);
+  live var plotted = result.Columns.Where(c => c.IsMeasure && c.Kind != FieldKind.Date).ToList();
+  live var m0 = plotted.Count > 0 ? result.Columns.FindIndex(c => c.Name == plotted[0].Name) : -1;
+  live var m1 = plotted.Count > 1 ? result.Columns.FindIndex(c => c.Name == plotted[1].Name) : -1;
+  live var isTrend = keyAt >= 0 && result.Columns[keyAt].Kind == FieldKind.Date;
+  live var rows = isTrend ? result.Rows : result.Rows.Take(12).ToList();
+  live var labels = isTrend ? ReportWords.BucketLabels(rows, keyAt, bucket) : ReportWords.LabelsOf(rows, result, keyAt);
+  live var first = ReportWords.SeriesOf(rows, m0);
+  live var second = ReportWords.SeriesOf(rows, m1);
+  render {
+    if (keyAt >= 0 && m0 >= 0 && rows.Count > 1) {
+      if (isTrend) {
+        Chart(title: title, labels: labels, height: height) {
+          // An AREA, not columns: a quiet day is the line on the floor, never a gap that reads as missing data — and
+          // ninety days stay legible on a phone, where ninety columns are hairlines.
+          Area(label: ReportWords.HeadingOf(plotted[0], source), values: first);
+          if (m1 >= 0 && ReportWords.SameScale(plotted[0], plotted[1], source)) {
+            Line(label: ReportWords.HeadingOf(plotted[1], source), values: second);
+          }
+          Axis(side: AxisSide.Left, ticks: 4);
+        }
+      } else {
+        Chart(title: title, labels: labels, height: Math.Max(height, rows.Count * 30 + 40), showValues: true) {
+          Bar(label: ReportWords.HeadingOf(plotted[0], source), values: first);
+          Axis(side: AxisSide.Bottom, ticks: 4);
+        }
+      }
+    }
+  }
+}

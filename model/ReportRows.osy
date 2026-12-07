@@ -1,0 +1,26 @@
+namespace Osysharp.Reports;
+
+/// THE ROWS BEHIND A FIGURE — a drill-through: the rows one figure or one group counted, with the source's row fields,
+/// and how many when there were more than are shown.
+internal component ReportRows(ReportAnswer rows, ReportSource source, string of, Action onClose) {
+  render {
+    Stack(gap: 3, w: "100%", p: 4, bg: Colors.Surface, rounded: Radius.Lg, borderW: 1, border: Colors.Border,
+          role: UiRole.Region, label: "The rows behind " + of) {
+      Row(gap: 2, align: Align.Center) {
+        Text("The rows behind " + of, fontSize: FontSize.Subhead, fontWeight: FontWeight.Semibold, grow: 1, minW: "0");
+        Button("Close", onPress: onClose, size: Size.Sm, tone: Tone.Ghost);
+      }
+      if (rows.Result.Problem != "") {
+        Alert(rows.Result.Problem, tone: Tone.Danger);
+      } else if (rows.Result.Rows.Count == 0) {
+        Text("No rows.", fontSize: FontSize.Label, color: Colors.TextMuted);
+      } else {
+        ReportTable(rows.Result, source, label: "Rows");
+        if (rows.Result.Truncated) {
+          Text($"The first {rows.Result.Rows.Count} — narrow the report to see the rest.", fontSize: FontSize.Caption,
+               color: Colors.TextMuted);
+        }
+      }
+    }
+  }
+}

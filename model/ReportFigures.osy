@@ -1,0 +1,21 @@
+namespace Osysharp.Reports;
+
+/// A row of headline figures, read across — balanced lines, two to a line on a phone. Each figure draws the hairline
+/// BEFORE it and ABOVE it, and the grid reaches 1px past the card on those sides, so the first column's and the first
+/// line's rules fall under the card's border — and the space after a short last line carries no rule at all.
+[Composable]
+internal component ReportFigures(string label = "Figures", int count = 0) {
+  render {
+    // As many to a line as fit at 176px — and then BALANCED: seven figures where five fit are four and three, never
+    // five and two. (Layout.Width is this component's own width: it is a render root.)
+    var fit = Math.Max(1, Convert.ToInt(Math.Floor((Layout.Width ?? 1000.0) / 176.0)));
+    var rows = count <= 0 ? 1 : (count + fit - 1) / fit;
+    var cols = count <= 0 ? fit : (count + rows - 1) / rows;
+    Box(w: "100%", bg: Colors.Surface, rounded: Radius.Lg, borderW: 1, border: Colors.Border, overflow: Overflow.Hidden) {
+      Box(display: Display.Grid, cols: $"repeat({cols}, minmax(0, 1fr))", gap: 0, ml: "-1px", mt: "-1px",
+          role: UiRole.List, label: label) {
+        Slot;
+      }
+    }
+  }
+}

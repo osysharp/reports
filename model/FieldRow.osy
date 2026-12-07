@@ -1,0 +1,75 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// One field: its kind's glyph, its name, where it is — and, once picked, what can be done with it.
+internal component FieldRow(ExploreField f, ReportSource source, bool open, Action<ExploreField> onPick, Action<ExploreField> onGroup,
+                   Action<ExploreField, MeasureKind, decimal> onMeasure, Action<ExploreField> onFilter, string name = "") {
+
+  render {
+    var where = ReportWords.TrailIn(f, source);
+    var word = name != "" ? name : ReportSource.FieldWord(source, f.Path, f.Label);
+    var full = where == "" ? word : where + " › " + word;
+    Stack(gap: 0, w: "100%", bg: open ? Colors.Muted : Colors.Transparent, role: UiRole.ListItem, label: full) {
+      Pressable(onClick: () => onPick(f), label: full, w: "100%", px: 4, py: 2, textAlign: TextAlign.Start,
+                display: Display.Flex, gap: 3, align: Align.Center, expanded: open) {
+        Stack(w: "26px", h: "26px", shrink: 0, align: Align.Center, justify: Justify.Center, bg: Colors.Muted,
+              rounded: Radius.Sm, decorative: true) {
+          // What KIND of field, at a glance: a number, a date, a length of time, yes or no, a choice, a record, words.
+          if (f.Kind == FieldKind.Number) {
+            Text("#", fontSize: FontSize.Label, fontWeight: FontWeight.Semibold, color: Colors.TextSecondary);
+          } else if (f.Kind == FieldKind.Date) {
+            Icon(Icons.Calendar, size: 14, color: Colors.TextSecondary);
+          } else if (f.Kind == FieldKind.Duration) {
+            Icon(Icons.Timer, size: 14, color: Colors.TextSecondary);
+          } else if (f.Kind == FieldKind.Flag) {
+            Icon(Icons.CheckCircle, size: 14, color: Colors.TextSecondary);
+          } else if (f.Kind == FieldKind.Choice) {
+            Icon(Icons.Tag, size: 14, color: Colors.TextSecondary);
+          } else if (f.Kind == FieldKind.Reference) {
+            Icon(Icons.Link, size: 14, color: Colors.TextSecondary);
+          } else {
+            Text("Aa", fontSize: FontSize.Caption, fontWeight: FontWeight.Semibold, color: Colors.TextSecondary);
+          }
+        }
+        Stack(gap: 0, minW: "0", grow: 1) {
+          Text(word, fontSize: FontSize.Body, fontWeight: FontWeight.Medium, whiteSpace: WhiteSpace.Nowrap,
+               overflow: Overflow.Hidden, textOverflow: TextOverflow.Ellipsis);
+          if (where != "" || f.Through != "") {
+            Text(f.Through != "" ? $"{where} · one per {f.Through.ToLower()}" : where, fontSize: FontSize.Caption,
+                 color: Colors.TextMuted, whiteSpace: WhiteSpace.Nowrap, overflow: Overflow.Hidden, textOverflow: TextOverflow.Ellipsis);
+          }
+        }
+        if (f.Personal) { Badge("Personal", tone: Tone.Ghost); }
+      }
+      if (open) {
+        Row(gap: 2, wrap: Wrapping.Wrap, pl: 11, pr: 4, pb: 3, role: UiRole.Toolbar, label: $"What to do with {f.Label}") {
+          if (f.Kind != FieldKind.Duration) {
+            Button(f.Through != "" ? "Group, one row each" : "Group by", onPress: () => onGroup(f), size: Size.Sm, tone: Tone.Primary);
+          }
+          if (f.Through == "") {
+            if (f.Kind == FieldKind.Number) {
+              Button("Total", onPress: () => onMeasure(f, MeasureKind.Sum, 0.5m), size: Size.Sm);
+              Button("Average", onPress: () => onMeasure(f, MeasureKind.Average, 0.5m), size: Size.Sm);
+            }
+            if (f.Kind == FieldKind.Duration) {
+              Button("Average", onPress: () => onMeasure(f, MeasureKind.Average, 0.5m), size: Size.Sm);
+            }
+            if (f.Kind == FieldKind.Number || f.Kind == FieldKind.Duration) {
+              Button("Median", onPress: () => onMeasure(f, MeasureKind.Median, 0.5m), size: Size.Sm);
+              Button("90th percentile", onPress: () => onMeasure(f, MeasureKind.Percentile, 0.9m), size: Size.Sm);
+            }
+            if (f.Kind == FieldKind.Reference || f.Kind == FieldKind.Text || f.Kind == FieldKind.Choice) {
+              Button("Count different", onPress: () => onMeasure(f, MeasureKind.Distinct, 0.5m), size: Size.Sm);
+            }
+            if (f.Kind == FieldKind.Date) {
+              Button("Earliest", onPress: () => onMeasure(f, MeasureKind.Minimum, 0.5m), size: Size.Sm);
+              Button("Latest", onPress: () => onMeasure(f, MeasureKind.Maximum, 0.5m), size: Size.Sm);
+            }
+          }
+          Button("Filter", onPress: () => onFilter(f), size: Size.Sm);
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.Charts;
+
+/// One row of a report table.
+internal component ReportTableRow(ExploreRow row, ExploreResult result, ReportSource? source, string cols, int index,
+                         Action<int>? onRow) {
+  variants {
+    base { Transition = "background-color 120ms ease"; Hover { Bg = Colors.Muted; } }
+  }
+  action Open() { if (onRow != null) { onRow(index); } }
+  render {
+    // A row that opens is pressed as a whole, and says what it opens — "Show the rows of Billing".
+    if (onRow != null) {
+      Pressable(onClick: Open, w: "100%", minW: "fit-content",
+                label: "Show the rows of " + ReportWords.CellText(row.Cells[0], result.Columns[0].Kind, ReportWords.FormatOf(result.Columns[0], source))) {
+        ReportTableCells(row, result, source, cols);
+      }
+    } else {
+      ReportTableCells(row, result, source, cols);
+    }
+  }
+}

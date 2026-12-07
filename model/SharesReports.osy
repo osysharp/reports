@@ -1,0 +1,4 @@
+namespace Osysharp.Reports;
+
+/// Who may share a saved report with everybody who reads reports, and change the shared ones. `policy SharesReports => IsLead;`
+policy SharesReports;

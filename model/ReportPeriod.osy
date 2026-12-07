@@ -1,0 +1,168 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.TimeZone;
+
+/// A period: [From, To) as instants, on the app's clock, with the bucket a trend over it is drawn in.
+public class ReportPeriod {
+  public PeriodPreset Preset = PeriodPreset.Last30Days;
+  public DateTime From;
+  public DateTime To;
+  /// The first and last day of it, on the app's clock — what a person reads ("1 Sep – 30 Sep").
+  public DateOnly FirstDay;
+  public DateOnly LastDay;
+  /// A day for a month, a week for a quarter, a month for a year — about thirty points, never three hundred.
+  public TimeBucket Bucket = TimeBucket.Day;
+  public TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("UTC");
+  public DayOfWeek WeekStart = DayOfWeek.Monday;
+
+  /// The words a period preset is shown by in the builder's strip — short, so eight fit on a line.
+  internal static string ShortLabel(PeriodPreset p) {
+    if (p == PeriodPreset.Today) { return "Today"; }
+    if (p == PeriodPreset.Last7Days) { return "7 days"; }
+    if (p == PeriodPreset.Last30Days) { return "30 days"; }
+    if (p == PeriodPreset.Last90Days) { return "90 days"; }
+    if (p == PeriodPreset.ThisWeek) { return "This week"; }
+    if (p == PeriodPreset.ThisMonth) { return "This month"; }
+    if (p == PeriodPreset.LastMonth) { return "Last month"; }
+    if (p == PeriodPreset.ThisQuarter) { return "This quarter"; }
+    if (p == PeriodPreset.ThisYear) { return "This year"; }
+    return "Custom";
+  }
+
+  /// The first instant after the bucket that starts at `start` — counted on the report's clock, so a day across the change
+  /// to summer time still ends at the next midnight.
+  internal static DateTime BucketEnd(DateTime start, TimeBucket bucket, ReportPeriod period) {
+    if (bucket == TimeBucket.Hour) { return start.AddHours(1); }
+    var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(start, period.Zone));
+    var next = bucket == TimeBucket.Day ? day.AddDays(1)
+      : bucket == TimeBucket.Week ? day.AddDays(7)
+      : bucket == TimeBucket.Month ? day.AddMonths(1)
+      : bucket == TimeBucket.Quarter ? day.AddMonths(3)
+      : day.AddYears(1);
+    return TimeZoneInfo.ConvertTimeToUtc(next.ToDateTime(new TimeOnly(0, 0)), period.Zone);
+  }
+
+  /// A trend with every bucket of `period` in it, in order: what the database answered, and a zero (or "–" for a measure
+  /// with no value over nothing) for each bucket nothing fell in.
+  internal static ExploreResult EveryBucket(ExploreResult result, ReportPeriod period) {
+    List<ExploreRow> rows = [];
+    foreach (var start in Buckets(period)) {
+      var found = result.Rows.FirstOrDefault(r => r.Cells[0].Instant != null && r.Cells[0].Instant!.Value == start);
+      if (found != null) { rows.Add(found); continue; }
+      List<ExploreCell> cells = [new ExploreCell { Instant = start }];
+      for (var i = 1; i < result.Columns.Count; i = i + 1) {
+        var counted = result.Columns[i].IsMeasure && result.Columns[i].Kind == FieldKind.Number;
+        cells.Add(counted ? new ExploreCell { Number = 0m } : new ExploreCell { Empty = true });
+      }
+      rows.Add(new ExploreRow { Cells = cells });
+    }
+    return new ExploreResult { Columns = result.Columns, Rows = rows, Truncated = result.Truncated };
+  }
+
+  /// A date filter's two values for `preset` on the app's clock — [first instant, first instant after).
+  [Authorize(ReadsReports)]
+  public static string[] DateFilterValues(PeriodPreset preset, DateOnly? first = null, DateOnly? last = null) {
+    var p = Resolve(preset, DateTime.UtcNow, AppClock.Current(), first, last);
+    return [p.From.ToString("o"), p.To.ToString("o")];
+  }
+
+  /// The period `preset` names at `now`, on the app's clock (`Osysharp.TimeZone`). For `Custom`, `first` and `last` are the
+  /// days chosen.
+  internal static ReportPeriod Resolve(PeriodPreset preset, DateTime now, AppClock clock, DateOnly? first = null, DateOnly? last = null) {
+    var today = clock.DayOf(now);
+    DateOnly from = today;
+    DateOnly to = today;
+    if (preset == PeriodPreset.Last7Days) { from = today.AddDays(-6); }
+    else if (preset == PeriodPreset.Last30Days) { from = today.AddDays(-29); }
+    else if (preset == PeriodPreset.Last90Days) { from = today.AddDays(-89); }
+    else if (preset == PeriodPreset.ThisWeek) {
+      from = clock.WeekOf(today);
+    }
+    else if (preset == PeriodPreset.ThisMonth) { from = new DateOnly(today.Year, today.Month, 1); }
+    else if (preset == PeriodPreset.LastMonth) {
+      var firstOfThis = new DateOnly(today.Year, today.Month, 1);
+      from = firstOfThis.AddMonths(-1);
+      to = firstOfThis.AddDays(-1);
+    }
+    else if (preset == PeriodPreset.ThisQuarter) { from = new DateOnly(today.Year, (today.Month - 1) / 3 * 3 + 1, 1); }
+    else if (preset == PeriodPreset.ThisYear) { from = new DateOnly(today.Year, 1, 1); }
+    else if (preset == PeriodPreset.Custom) {
+      from = first ?? today;
+      to = last ?? from;
+      if (to < from) { var swap = from; from = to; to = swap; }
+    }
+    var days = to.DayNumber - from.DayNumber + 1;
+    return new ReportPeriod {
+      Preset = preset,
+      FirstDay = from,
+      LastDay = to,
+      From = clock.StartOf(from),
+      To = clock.StartOf(to.AddDays(1)),
+      Bucket = days <= 1 ? TimeBucket.Hour : (days <= 45 ? TimeBucket.Day : (days <= 200 ? TimeBucket.Week : TimeBucket.Month)),
+      Zone = clock.TimeZone,
+      WeekStart = clock.WeekStart,
+    };
+  }
+
+  /// The period just before `p`, as long as it — what a figure's change is measured against ("vs the 30 days before").
+  /// A calendar period steps back one of its own: last month against the month before it.
+  internal static ReportPeriod PreviousOf(ReportPeriod p) {
+    var clock = new AppClock { TimeZone = p.Zone, WeekStart = p.WeekStart };
+    if (p.Preset == PeriodPreset.ThisMonth || p.Preset == PeriodPreset.LastMonth) {
+      var first = new DateOnly(p.FirstDay.Year, p.FirstDay.Month, 1).AddMonths(-1);
+      var r = Resolve(PeriodPreset.Custom, p.From, clock, first, first.AddMonths(1).AddDays(-1));
+      r.Bucket = p.Bucket;
+      return r;
+    }
+    var length = p.LastDay.DayNumber - p.FirstDay.DayNumber + 1;
+    var before = Resolve(PeriodPreset.Custom, p.From, clock, p.FirstDay.AddDays(-length), p.FirstDay.AddDays(-1));
+    before.Bucket = p.Bucket;
+    return before;
+  }
+
+  /// "1 Sep – 30 Sep 2026", "Today" — the period as a person reads it.
+  internal static string Words(ReportPeriod p) {
+    if (p.FirstDay == p.LastDay) { return $"{p.FirstDay:d MMM yyyy}"; }
+    if (p.FirstDay.Year == p.LastDay.Year) { return $"{p.FirstDay:d MMM} – {p.LastDay:d MMM yyyy}"; }
+    return $"{p.FirstDay:d MMM yyyy} – {p.LastDay:d MMM yyyy}";
+  }
+
+  /// The filter that keeps a source's rows to `p` — its date field in [From, To).
+  internal static ExploreFilter FilterIn(string dateField, ReportPeriod p) {
+    return new ExploreFilter { Field = dateField, Op = FilterOp.Between, Values = [p.From.ToString("o"), p.To.ToString("o")] };
+  }
+
+  /// The trend's buckets over `p` — every bucket start in order, so a day with nothing in it is a zero on the chart rather
+  /// than a gap the line jumps over. Computed on the calendar of the app's clock.
+  private static List<DateTime> Buckets(ReportPeriod p) {
+    List<DateTime> starts = [];
+    var day = p.FirstDay;
+    if (p.Bucket == TimeBucket.Hour) {
+      // The hour the clocks skip in spring never starts — on that day the wall clock has 23 hours, not 24.
+      for (var h = 0; h < 24; h = h + 1) {
+        var wall = day.ToDateTime(new TimeOnly(h, 0));
+        if (!p.Zone.IsInvalidTime(wall)) { starts.Add(TimeZoneInfo.ConvertTimeToUtc(wall, p.Zone)); }
+      }
+      return starts;
+    }
+    if (p.Bucket == TimeBucket.Week) {
+      var back = (((int)day.DayOfWeek - (int)p.WeekStart) % 7 + 7) % 7;
+      day = day.AddDays(-back);
+    }
+    if (p.Bucket == TimeBucket.Month) { day = new DateOnly(day.Year, day.Month, 1); }
+    while (day <= p.LastDay && starts.Count < 400) {
+      starts.Add(TimeZoneInfo.ConvertTimeToUtc(day.ToDateTime(new TimeOnly(0, 0)), p.Zone));
+      day = p.Bucket == TimeBucket.Day ? day.AddDays(1) : (p.Bucket == TimeBucket.Week ? day.AddDays(7) : day.AddMonths(1));
+    }
+    return starts;
+  }
+
+  /// How a bucket start is labelled on a trend's axis — "14", "Mon 6", "Sep".
+  internal static string BucketLabel(DateTime start, ReportPeriod p) {
+    var local = TimeZoneInfo.ConvertTimeFromUtc(start, p.Zone);
+    if (p.Bucket == TimeBucket.Hour) { return $"{local:HH}"; }
+    if (p.Bucket == TimeBucket.Month) { return $"{local:MMM}"; }
+    return $"{local:d MMM}";
+  }
+}

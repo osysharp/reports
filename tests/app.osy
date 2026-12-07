@@ -5,12 +5,12 @@ app ReportsKitTests {
   model "model/**/*.osy";
   tests "**/*.test.osy";
   use Osysharp.Identity@0;
-  use Osysharp.Reports@1;
+  use Osysharp.Reports@2;
   // The clock a report's days are counted on.
-  use Osysharp.TimeZone@0;
+  use Osysharp.TimeZone@1;
   use Osysharp.Explore;
-  use Osysharp.Charts@1;
-  use Osysharp.Csv@0;
+  use Osysharp.Charts@2;
+  use Osysharp.Csv@1;
   use Osysharp.Storage;
   use Osysharp.Ui;
   // "Who changed this and when" on the settings page.

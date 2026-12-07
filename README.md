@@ -9,9 +9,9 @@ Every report is computed in the database, as the person reading it may read it. 
 reads only the aggregate rows it shows, never the orders themselves.
 
 ```osy
-use Osysharp.Reports@1;
+use Osysharp.Reports@2;
 use Osysharp.Explore;
-use Osysharp.TimeZone@0;               // the time zone a day and a week are counted in
+use Osysharp.TimeZone@1;               // the time zone a day and a week are counted in
 
 policy ReadsReports => IsStaff;     // who opens reports
 policy SharesReports => IsLead;     // who shares a saved report with the team
@@ -90,14 +90,15 @@ Taken from this package's own tests, which compile and run on every release.
 using Osysharp.Explore;
 using Osysharp.Reports;
 using ReportsKitTests;
+using Osysharp.Csv;
 
 [Test(Roastery)]
 [runas(Olle)]
 void the_csv_is_the_table_row_for_row() {
-  var a = RunSourceReport("orders", Orders([Curated("orders"), Curated("value"), Curated("shipMedian")],
+  var a = ReportAnswer.Run("orders", Orders([Curated("orders"), Curated("value"), Curated("shipMedian")],
                                            groups: [new ExploreGroup { Field = Explore.Path<Order>(o => o.Cafe.Region) }]),
                           PeriodPreset.Last30Days);
-  var csv = ReadCsv(ReportCsv(a.Result, OrderSource()));
+  var csv = CsvTable.Read(ReportExport.Csv(a.Result, OrderSource()));
   Assert.Equal(3, csv.Rows.Count);
   // The headings are the source's words, as the table's header row shows them.
   Assert.Equal("City", csv.Get(csv.Rows[0], "Region"));
@@ -108,7 +109,7 @@ void the_csv_is_the_table_row_for_row() {
   for (var i = 0; i < a.Result.Rows.Count; i = i + 1) {
     var cells = RowText(a.Result, i).Split(" | ");
     for (var j = 0; j < cells.Length; j = j + 1) {
-      Assert.Equal(cells[j], csv.Get(csv.Rows[i], HeadingOf(a.Result.Columns[j], OrderSource())));
+      Assert.Equal(cells[j], csv.Get(csv.Rows[i], ReportWords.HeadingOf(a.Result.Columns[j], OrderSource())));
     }
   }
 }
@@ -126,14 +127,14 @@ using ReportsKitTests;
 void a_groups_rows_are_the_rows_its_figure_counted() {
   var q = Orders([Curated("shipped"), Curated("orders")],
                  groups: [new ExploreGroup { Field = Explore.Path<Order>(o => o.Cafe.Region) }]);
-  var a = RunSourceReport("orders", q, PeriodPreset.Last30Days);
+  var a = ReportAnswer.Run("orders", q, PeriodPreset.Last30Days);
   var coast = a.Result.Rows.FindIndex(r => r.Cells[0].Text == "Coast");
   Assert.Equal("Coast | 1 | 2", RowText(a.Result, coast));
-  var shipped = RunSourceRows("orders", q, "shipped", PeriodPreset.Last30Days, columns: a.Result.Columns, row: a.Result.Rows[coast]);
+  var shipped = ReportAnswer.RunRows("orders", q, "shipped", PeriodPreset.Last30Days, columns: a.Result.Columns, row: a.Result.Rows[coast]);
   Assert.Equal("", shipped.Result.Problem);
   Assert.Equal(1, shipped.Result.Rows.Count);
   Assert.Equal("Fjord Coffee", shipped.Result.Rows[0].Cells[0].Text);
-  var placed = RunSourceRows("orders", q, "orders", PeriodPreset.Last30Days, columns: a.Result.Columns, row: a.Result.Rows[coast]);
+  var placed = ReportAnswer.RunRows("orders", q, "orders", PeriodPreset.Last30Days, columns: a.Result.Columns, row: a.Result.Rows[coast]);
   Assert.Equal(2, placed.Result.Rows.Count);
 }
 ```
@@ -148,7 +149,7 @@ using ReportsKitTests;
 [Test(Roastery)]
 [runas(Olle)]
 void the_curated_totals_for_the_last_30_days_are_the_septembers_seven_orders() {
-  var a = RunSourceReport("orders", Orders([Curated("orders"), Curated("kilos"), Curated("value"), Curated("shipped"),
+  var a = ReportAnswer.Run("orders", Orders([Curated("orders"), Curated("kilos"), Curated("value"), Curated("shipped"),
                                             Curated("shippedShare"), Curated("shipMedian"), Curated("shipP90")]),
                           PeriodPreset.Last30Days);
   Assert.Equal("", a.Result.Problem);

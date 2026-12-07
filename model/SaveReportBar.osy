@@ -1,0 +1,17 @@
+namespace Osysharp.Reports;
+
+/// The bar a report is named and saved in.
+internal component SaveReportBar(string name, bool shared, Action onSave, Action onCancel, string problem) {
+  render {
+    Stack(gap: 3, px: 6, py: 4, bg: Colors.Surface, borderBW: 1, border: Colors.Border, role: UiRole.Region, label: "Save the report") {
+      Row(gap: 3, align: Align.End, wrap: Wrapping.Wrap) {
+        Stack(gap: 2, grow: 1, minW: "240px") { Slot; }
+        Button("Save report", onPress: onSave, tone: Tone.Primary);
+        Button("Cancel", onPress: onCancel, tone: Tone.Ghost);
+      }
+      if (problem != "") { Text(problem, color: Colors.Danger, fontSize: FontSize.Label, role: UiRole.Alert); }
+      Text("A saved report keeps the question, not the numbers: whoever opens it sees the rows they may read, as they are then.",
+           fontSize: FontSize.Caption, color: Colors.TextMuted);
+    }
+  }
+}

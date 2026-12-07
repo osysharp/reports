@@ -1,0 +1,237 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.Charts;
+
+/// Everything an overview shows, for one period and one breakdown.
+public class OverviewAnswer {
+  public string Title = "";
+  public string Nouns = "rows";
+  public string Period = "";
+  public string PeriodBefore = "";
+  /// Why it could not run — "" when it ran.
+  public string Problem = "";
+  public List<OverviewFigure> Figures = [];
+  public ExploreResult? Trend;
+  public string TrendTitle = "";
+  public TimeBucket Bucket = TimeBucket.Day;
+  /// The groupings the breakdown can be by, in the source's words, and which one it is.
+  public List<string> Dimensions = [];
+  public int By = 0;
+  public ExploreResult Breakdown = new ExploreResult();
+  /// The breakdown's words and formats — the overview's source with every other source's measures in it, by their
+  /// `key:name`.
+  public ReportSource Words = new ReportSource();
+
+  /// The source a measure name belongs to — "promises:kept" is `promises`'; a bare name is `main`'s.
+  internal static string SourceOfMeasure(string main, string spec) {
+    var colon = spec.IndexOf(":");
+    return colon < 0 ? main : spec.Substring(0, colon);
+  }
+
+  /// The measure's own name — "kept" in "promises:kept".
+  internal static string NameOfMeasure(string spec) {
+    var colon = spec.IndexOf(":");
+    return colon < 0 ? spec : spec.Substring(colon + 1);
+  }
+
+  /// What a grouping's cell is FOR, across sources — the record it names, else its words.
+  private static string KeyOfCell(ExploreCell cell) {
+    if (cell.Empty) { return "∅"; }
+    if (cell.Id != null) { return $"{cell.Id}"; }
+    if (cell.Flag != null) { return cell.Flag!.Value ? "yes" : "no"; }
+    return cell.Text;
+  }
+
+  /// THE OVERVIEW, computed: `figures` and `now` across the top, the trend of `trend` (default the first figure), and the
+  /// breakdown of `columns` (default `figures`) by the source's grouping number `by` — for `preset` on the app's clock.
+  /// What a measure is called inside an overview: its own name for the overview's source, `key:name` for another's.
+  private static string SpecOf(string main, ReportMeasure m) {
+    return m.Source == "" || m.Source == main ? m.Measure.Name : $"{m.Source}:{m.Measure.Name}";
+  }
+
+  /// The measures, as the overview names them — each checked against the source it says it comes from, since what
+  /// arrives here came from a page. "" when all are real; else the sentence that says which is not.
+  private static string CheckedSpecs(string main, List<ReportMeasure> measures, List<string> into) {
+    foreach (var m in measures) {
+      var spec = SpecOf(main, m);
+      var key = SourceOfMeasure(main, spec);
+      var s = ReportSource.OfKey(key);
+      if (s == null) { return $"This app has no report called '{key}'."; }
+      if (!s.Measures.Any(x => x.Measure.Name == m.Measure.Name)) {
+        return $"'{m.Label}' is not one of the measures of {s.Title}.";
+      }
+      into.Add(spec);
+    }
+    return "";
+  }
+
+  /// THE OVERVIEW, computed — `figures` and `now` are the sources' own measures (typed references: `work.Solved`,
+  /// `promises.KeptShare`), never names typed in a string.
+  [Authorize(ReadsReports)]
+  public static OverviewAnswer Run(string source, List<ReportMeasure> figures, List<ReportMeasure> now,
+                                    List<ReportMeasure> columns, ReportMeasure? trend, int by, PeriodPreset preset) {
+    List<string> f = [];
+    List<string> n = [];
+    List<string> c = [];
+    List<string> t = [];
+    var problem = CheckedSpecs(source, figures, f);
+    if (problem == "") { problem = CheckedSpecs(source, now, n); }
+    if (problem == "") { problem = CheckedSpecs(source, columns, c); }
+    if (problem == "" && trend != null) { problem = CheckedSpecs(source, [trend!], t); }
+    if (problem != "") { return new OverviewAnswer { Problem = problem }; }
+    return Compute(source, f.ToArray(), n.ToArray(), c.ToArray(), t.Count > 0 ? t[0] : "", by, preset);
+  }
+
+  /// …the same, over measures named `key:name` — checked by the caller.
+  private static OverviewAnswer Compute(string source, string[] figures, string[] now, string[] columns, string trend, int by,
+                             PeriodPreset preset) {
+    var main = ReportSource.OfKey(source);
+    if (main == null) { return new OverviewAnswer { Problem = "This app has no report by that name." }; }
+    var answer = new OverviewAnswer { Title = main.Title, Nouns = main.Nouns,
+                                      Dimensions = main.Dimensions.Select(d => d.Label).ToList(),
+                                      By = main.Dimensions.Count == 0 ? 0 : Math.Max(0, Math.Min(by, main.Dimensions.Count - 1)) };
+    answer.Words = ReportSource.WithOverviewWords(main, figures.Concat(now).Concat(columns).ToArray());
+
+    // The figures — ONE query per source (all its figures at once), with the period before for the change.
+    Dictionary<string, ReportAnswer> ran = [];
+    foreach (var key in figures.Select(f => SourceOfMeasure(source, f)).Distinct().ToList()) {
+      var s = ReportSource.OfKey(key);
+      if (s == null) { answer.Problem = $"This app has no report called '{key}'."; return answer; }
+      var mine = figures.Where(f => SourceOfMeasure(source, f) == key).Select(f => NameOfMeasure(f)).ToList();
+      var a = ReportAnswer.Run(key, new ExploreQuery { Root = s.Root, Measures = ReportSource.MeasuresNamed(s, mine) }, preset, compare: true);
+      if (a.Result.Problem != "") { answer.Problem = a.Result.Problem; return answer; }
+      ran[key] = a;
+      if (key == source || answer.Period == "") { answer.Period = a.Period; answer.PeriodBefore = a.PeriodBefore; }
+    }
+    foreach (var spec in figures) {
+      var key = SourceOfMeasure(source, spec);
+      var s = ReportSource.OfKey(key)!;
+      var a = ran[key];
+      var c = a.Result.Columns.FirstOrDefault(x => x.Name == NameOfMeasure(spec));
+      if (c == null || a.Result.Rows.Count == 0) { continue; }
+      var at = a.Result.Columns.FindIndex(x => x.Name == c.Name);
+      answer.Figures.Add(new OverviewFigure { Label = ReportWords.HeadingOf(c, s), Value = ReportWords.CellText(a.Result.Rows[0].Cells[at], c.Kind, ReportWords.FormatOf(c, s)),
+                                              Hint = ReportWords.HintOf(c, s), Change = ReportAnswer.ChangeWords(a, c, s), Good = ReportAnswer.ChangeIsGood(a, c, s),
+                                              Flat = ReportAnswer.ChangeIsFlat(a, c) });
+    }
+    // …and those counted as things stand.
+    foreach (var spec in now) {
+      var key = SourceOfMeasure(source, spec);
+      var s = ReportSource.OfKey(key);
+      if (s == null) { continue; }
+      var r = ReportQuery.RunNow(key, new ExploreQuery { Root = s.Root, Measures = ReportSource.MeasuresNamed(s, [NameOfMeasure(spec)]) });
+      var c = r.Columns.FirstOrDefault(x => x.Name == NameOfMeasure(spec));
+      if (r.Problem != "" || c == null || r.Rows.Count == 0) { continue; }
+      answer.Figures.Add(new OverviewFigure { Label = ReportWords.HeadingOf(c, s), Hint = ReportWords.HintOf(c, s),
+                                              Value = ReportWords.CellText(r.Rows[0].Cells[r.Columns.FindIndex(x => x.Name == c.Name)], c.Kind, ReportWords.FormatOf(c, s)) });
+    }
+
+    // The trend.
+    var followed = trend != "" ? trend : (figures.Length > 0 ? figures[0] : "");
+    var trendKey = SourceOfMeasure(source, followed);
+    var ts = ReportSource.OfKey(trendKey);
+    if (followed != "" && ts != null && ts.Date != "") {
+      var t = ReportAnswer.Run(trendKey, new ExploreQuery { Root = ts.Root, Measures = ReportSource.MeasuresNamed(ts, [NameOfMeasure(followed)]),
+                                                           GroupBy = [new ExploreGroup { Field = ts.Date }] }, preset);
+      if (t.Result.Problem == "") {
+        answer.Trend = t.Result;
+        answer.Bucket = t.Bucket;
+        var tc = t.Result.Columns.FirstOrDefault(x => x.IsMeasure);
+        answer.TrendTitle = TrendWords(tc == null ? ts.Title : ReportWords.HeadingOf(tc, ts), t.Bucket);
+      }
+    }
+
+    answer.Breakdown = BreakdownOf(main, columns.Length > 0 ? columns : figures, answer.By, preset, 50);
+    return answer;
+  }
+
+  /// "Tickets per day" — said whole, in the reader's language: the bucket's word is a word of its own, never an enum's
+  /// name.
+  private static string TrendWords(string what, TimeBucket bucket) {
+    if (bucket == TimeBucket.Hour) { return Translate($"{what} per hour", key: "report-trend-hour"); }
+    if (bucket == TimeBucket.Week) { return Translate($"{what} per week", key: "report-trend-week"); }
+    if (bucket == TimeBucket.Month) { return Translate($"{what} per month", key: "report-trend-month"); }
+    if (bucket == TimeBucket.Quarter) { return Translate($"{what} per quarter", key: "report-trend-quarter"); }
+    if (bucket == TimeBucket.Year) { return Translate($"{what} per year", key: "report-trend-year"); }
+    return Translate($"{what} per day", key: "report-trend-day");
+  }
+
+  /// The breakdown by `main`'s grouping number `by`: its own measures from one grouped query, and each other source's
+  /// from a query grouped by ITS grouping of the same name, joined on the record (or words) each row is for.
+  private static ExploreResult BreakdownOf(ReportSource main, string[] columns, int by, PeriodPreset preset, int limit) {
+    if (main.Dimensions.Count == 0) { return new ExploreResult(); }
+    var dim = main.Dimensions[by];
+    var own = columns.Where(c => SourceOfMeasure(main.Key, c) == main.Key).Select(c => NameOfMeasure(c)).ToList();
+    var first = own.Count > 0 ? own[0] : "";
+    var a = ReportAnswer.Run(main.Key, new ExploreQuery { Root = main.Root, Measures = ReportSource.MeasuresNamed(main, own), Limit = limit,
+                                                         GroupBy = [new ExploreGroup { Field = dim.Field }], SortBy = first,
+                                                         Descending = true }, preset);
+    if (a.Result.Problem != "") { return a.Result; }
+    var merged = new ExploreResult { Truncated = a.Result.Truncated };
+    merged.Columns.Add(a.Result.Columns[0]);
+    // The other sources' answers, each as key → cells.
+    Dictionary<string, ExploreResult> others = [];
+    foreach (var key in columns.Select(c => SourceOfMeasure(main.Key, c)).Where(k => k != main.Key).Distinct().ToList()) {
+      var s = ReportSource.OfKey(key);
+      var same = s == null ? null : s.Dimensions.FirstOrDefault(d => d.Label == dim.Label);
+      if (s == null || same == null) { continue; }
+      var names = columns.Where(c => SourceOfMeasure(main.Key, c) == key).Select(c => NameOfMeasure(c)).ToList();
+      var o = ReportAnswer.Run(key, new ExploreQuery { Root = s.Root, Measures = ReportSource.MeasuresNamed(s, names), Limit = 5000,
+                                                      GroupBy = [new ExploreGroup { Field = same.Field }] }, preset);
+      if (o.Result.Problem == "") { others[key] = o.Result; }
+    }
+    foreach (var spec in columns) {
+      var key = SourceOfMeasure(main.Key, spec);
+      var name = NameOfMeasure(spec);
+      var from = key == main.Key ? a.Result : (others.ContainsKey(key) ? others[key] : null);
+      var c = from == null ? null : from.Columns.FirstOrDefault(x => x.Name == name);
+      merged.Columns.Add(new ExploreColumn { Name = spec, Label = c == null ? name : c.Label, IsMeasure = true,
+                                             Kind = c == null ? FieldKind.Number : c.Kind });
+    }
+    foreach (var row in a.Result.Rows) {
+      var key0 = KeyOfCell(row.Cells[0]);
+      List<ExploreCell> cells = [row.Cells[0]];
+      foreach (var spec in columns) {
+        var key = SourceOfMeasure(main.Key, spec);
+        var name = NameOfMeasure(spec);
+        var from = key == main.Key ? a.Result : (others.ContainsKey(key) ? others[key] : null);
+        var at = from == null ? -1 : from.Columns.FindIndex(x => x.Name == name);
+        if (from == null || at < 0) { cells.Add(new ExploreCell { Empty = true }); continue; }
+        if (key == main.Key) { cells.Add(row.Cells[at]); continue; }
+        var match = from.Rows.FirstOrDefault(r => KeyOfCell(r.Cells[0]) == key0);
+        cells.Add(match == null ? new ExploreCell { Empty = true } : match.Cells[at]);
+      }
+      merged.Rows.Add(new ExploreRow { Cells = cells });
+    }
+    return merged;
+  }
+
+  /// The breakdown as a CSV file, run again as the reader — what the screen showed — and a link to download it.
+  [Authorize(ReadsReports)]
+  public static string CsvLink(string source, List<ReportMeasure> figures, List<ReportMeasure> columns, int by,
+                                PeriodPreset preset) {
+    var main = ReportSource.OfKey(source);
+    if (main == null || main.Dimensions.Count == 0) { return ""; }
+    var at = Math.Max(0, Math.Min(by, main.Dimensions.Count - 1));
+    List<string> named = [];
+    if (CheckedSpecs(source, columns.Count > 0 ? columns : figures, named) != "") { return ""; }
+    var cols = named.ToArray();
+    var result = BreakdownOf(main, cols, at, preset, 5000);
+    if (result.Problem != "") { return ""; }
+    var csv = ReportExport.Csv(result, ReportSource.WithOverviewWords(main, cols));
+    var path = $"exports/reports/{ReportExport.SafeFileName($"{main.Title} by {main.Dimensions[at].Label}")}-{DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")}.csv";
+    File.WriteAllText(path, csv);
+    return File.SignedUrl(path);
+  }
+
+  /// Nothing at all in the trend — every bucket zero or empty.
+  internal static bool IsQuiet(ExploreResult result) {
+    foreach (var r in result.Rows) {
+      foreach (var cell in r.Cells.Skip(1)) {
+        if (!cell.Empty && ReportWords.ChartValue(cell) != 0.0) { return false; }
+      }
+    }
+    return true;
+  }
+}

@@ -1,0 +1,115 @@
+namespace Osysharp.Reports;
+
+/// THE OVERVIEW of the source filed under `source`.
+/// `figures`: measures shown across the top — the sources' own, by typed reference (`work.Solved`, or
+/// `promises.KeptShare` from another source, which joins the breakdown on the grouping of the same name), each with its
+/// change against the period before. `now`: measures counted as things stand rather than over the period (an open
+/// backlog). `columns`: the breakdown's measures (default: `figures`). `trend`: the measure the chart follows (default:
+/// the first figure). `build`: where "Build a report" goes — the app's builder page; "" shows no link.
+[Composable]
+public component ReportOverview(ReportSource source, List<ReportMeasure> figures, List<ReportMeasure> now = [],
+                                List<ReportMeasure> columns = [], ReportMeasure? trend = null, string build = "",
+                                string title = "") {
+  OverviewAnswer? answer = null;
+  PeriodPreset preset = PeriodPreset.Last30Days;
+  int by = 0;
+  bool loading = true;
+  string problem = "";
+  string csv = "";
+
+  on mount { Refresh(); }
+
+  action Refresh() {
+    loading = true;
+    csv = "";
+    problem = "";
+    try { answer = OverviewAnswer.Run(source.Key, figures, now, columns, trend, by, preset); } catch (Exception ex) { problem = ex.Message; }
+    loading = false;
+  }
+  action Period(PeriodPreset p) { preset = p; Refresh(); }
+  action By(int i) { by = i; Refresh(); }
+  action Export() {
+    csv = OverviewAnswer.CsvLink(source.Key, figures, columns, by, preset);
+    if (csv == "") { problem = "The export could not be made. Try again in a moment."; }
+  }
+
+  render {
+    Stack(gap: 0, w: "100%", minH: "100%", bg: Colors.Bg, label: title != "" ? title : (answer == null ? "Overview" : answer!.Title)) {
+      Stack(gap: 3, px: Layout.AtLeast(Tablet) ? 6 : 4, pt: 5, pb: 3, borderBW: 1, border: Colors.Border) {
+        Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
+          Stack(gap: 0, grow: 1, minW: "0") {
+            Text(title != "" ? title : (answer == null ? "" : answer!.Title), fontSize: FontSize.Title, fontWeight: FontWeight.Semibold,
+                 letterSpacing: "-0.02em");
+            if (answer != null && answer!.Period != "") {
+              Text(answer!.PeriodBefore != "" ? $"{answer!.Period} · against {answer!.PeriodBefore}" : answer!.Period,
+                   fontSize: FontSize.Caption, color: Colors.TextMuted, fontVariant: FontVariant.TabularNums);
+            }
+          }
+          if (build != "") {
+            Link(href: build, label: "Build a report", px: 4, py: 2, rounded: Radius.Md, borderW: 1, border: Colors.Border,
+                 bg: Colors.Surface, color: Colors.OnSurface, shrink: 0) {
+              Text("Build a report", fontWeight: FontWeight.Medium, fontSize: FontSize.Label, whiteSpace: WhiteSpace.Nowrap);
+            }
+          }
+        }
+        PeriodTabs(preset, Period);
+      }
+      Stack(gap: 5, w: "100%", p: Layout.AtLeast(Tablet) ? 6 : 4) {
+        if (problem != "") { Alert(problem, tone: Tone.Danger); }
+        if (loading && answer == null) {
+          Stack(gap: 3, w: "100%", label: "Loading the overview") { SkeletonText(); SkeletonText(); SkeletonText(); }
+        }
+        if (answer != null) {
+          if (answer!.Problem != "") {
+            Alert(answer!.Problem, title: "This overview could not run", tone: Tone.Danger);
+          } else {
+            ReportFigures(label: "Figures", count: answer!.Figures.Count) {
+              foreach (var f in answer!.Figures) {
+                ReportFigure(f.Label, f.Value, hint: f.Hint, change: f.Change, good: f.Good, flat: f.Flat);
+              }
+            }
+            if (answer!.Trend != null) {
+              if (OverviewAnswer.IsQuiet(answer!.Trend!)) {
+                OverviewCard(answer!.TrendTitle) {
+                  Text($"No {answer!.Nouns} in this period.", fontSize: FontSize.Label, color: Colors.TextMuted, py: 6,
+                       textAlign: TextAlign.Center, w: "100%");
+                }
+              } else {
+                ReportChart(answer!.Trend!, answer!.Words, height: 200, title: answer!.TrendTitle, bucket: answer!.Bucket);
+              }
+            }
+            if (answer!.Dimensions.Count > 0) {
+              OverviewCard("Breakdown") {
+                Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap, px: 4, pb: 2, w: "100%") {
+                  Box(grow: 1, minW: "0", overflowX: Overflow.Auto) {
+                    Tabs() {
+                      foreach (var i in Enumerable.Range(0, answer!.Dimensions.Count)) {
+                        Tab(answer!.Dimensions[i], selected: i == answer!.By, onPress: () => By(i));
+                      }
+                    }
+                  }
+                  if (csv != "") {
+                    Link(href: csv, label: "Download the CSV", color: Colors.Primary) {
+                      Text("Download CSV", fontWeight: FontWeight.Medium, fontSize: FontSize.Label, whiteSpace: WhiteSpace.Nowrap);
+                    }
+                  } else if (answer!.Breakdown.Problem == "" && answer!.Breakdown.Rows.Count > 0) {
+                    Button("Export CSV", onPress: Export, size: Size.Sm);
+                  }
+                }
+                if (answer!.Breakdown.Problem == "" && answer!.Breakdown.Rows.Count > 0) {
+                  ReportTable(answer!.Breakdown, answer!.Words, label: $"{answer!.Title} by {answer!.Dimensions[answer!.By]}");
+                  if (answer!.Breakdown.Truncated) {
+                    Text($"The {answer!.Breakdown.Rows.Count} largest. Build a report to see every one.", fontSize: FontSize.Caption,
+                         color: Colors.TextMuted, px: 4, py: 3, role: UiRole.Status);
+                  }
+                } else {
+                  Stack(px: 4, pb: 4) { ReportStatus(answer!.Breakdown, answer!.Nouns); }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

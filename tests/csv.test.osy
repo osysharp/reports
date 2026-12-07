@@ -3,14 +3,15 @@
 using Osysharp.Explore;
 using Osysharp.Reports;
 using ReportsKitTests;
+using Osysharp.Csv;
 
 [Test(Roastery)]
 [runas(Olle)]
 void the_csv_is_the_table_row_for_row() {
-  var a = RunSourceReport("orders", Orders([Curated("orders"), Curated("value"), Curated("shipMedian")],
+  var a = ReportAnswer.Run("orders", Orders([Curated("orders"), Curated("value"), Curated("shipMedian")],
                                            groups: [new ExploreGroup { Field = Explore.Path<Order>(o => o.Cafe.Region) }]),
                           PeriodPreset.Last30Days);
-  var csv = ReadCsv(ReportCsv(a.Result, OrderSource()));
+  var csv = CsvTable.Read(ReportExport.Csv(a.Result, OrderSource()));
   Assert.Equal(3, csv.Rows.Count);
   // The headings are the source's words, as the table's header row shows them.
   Assert.Equal("City", csv.Get(csv.Rows[0], "Region"));
@@ -21,7 +22,7 @@ void the_csv_is_the_table_row_for_row() {
   for (var i = 0; i < a.Result.Rows.Count; i = i + 1) {
     var cells = RowText(a.Result, i).Split(" | ");
     for (var j = 0; j < cells.Length; j = j + 1) {
-      Assert.Equal(cells[j], csv.Get(csv.Rows[i], HeadingOf(a.Result.Columns[j], OrderSource())));
+      Assert.Equal(cells[j], csv.Get(csv.Rows[i], ReportWords.HeadingOf(a.Result.Columns[j], OrderSource())));
     }
   }
 }
@@ -32,11 +33,11 @@ void the_csv_is_the_table_row_for_row() {
 [runas(Olle)]
 void the_export_is_the_period_on_the_screen_not_all_time() {
   var q = Orders([Curated("orders")], groups: [new ExploreGroup { Field = Explore.Path<Order>(o => o.Cafe.Region) }]);
-  var screen = RunSourceReport("orders", q, PeriodPreset.Last30Days);
-  var exported = ReportCsvOf("orders", q, PeriodPreset.Last30Days);
-  Assert.Equal(ReportCsv(screen.Result, OrderSource()), exported);
-  var csv = ReadCsv(exported);
+  var screen = ReportAnswer.Run("orders", q, PeriodPreset.Last30Days);
+  var exported = ReportExport.CsvOf("orders", q, PeriodPreset.Last30Days);
+  Assert.Equal(ReportExport.Csv(screen.Result, OrderSource()), exported);
+  var csv = CsvTable.Read(exported);
   Assert.Equal("City", csv.Get(csv.Rows[0], "Region"));
   Assert.Equal("3", csv.Get(csv.Rows[0], "Orders"));
-  Assert.True(ReportCsvLink("orders", q, PeriodPreset.Last30Days, "Orders by region") != "");
+  Assert.True(ReportExport.CsvLink("orders", q, PeriodPreset.Last30Days, "Orders by region") != "");
 }

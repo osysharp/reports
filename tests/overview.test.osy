@@ -10,15 +10,15 @@ using ReportsKitTests;
 [runas(Olle)]
 void what_stands_open_now_is_counted_whenever_it_arrived() {
   var waiting = Orders([Curated("waiting")]);
-  Assert.Equal("3", RowText(RunSourceNow("orders", waiting), 0));
-  Assert.Equal("1", RowText(RunSourceReport("orders", waiting, PeriodPreset.Today).Result, 0));
+  Assert.Equal("3", RowText(ReportQuery.RunNow("orders", waiting), 0));
+  Assert.Equal("1", RowText(ReportAnswer.Run("orders", waiting, PeriodPreset.Today).Result, 0));
 }
 
 [Test(Roastery)]
 void what_stands_open_now_is_the_readers_own() {
   // Ada's cafés (Larkspur, Fjord) have shipped everything; Bo's (Pier o4, Kiln o6) have two waiting.
-  runas (Ada) { Assert.Equal("0", RowText(RunSourceNow("orders", Orders([Curated("waiting")])), 0)); }
-  runas (Bo) { Assert.Equal("2", RowText(RunSourceNow("orders", Orders([Curated("waiting")])), 0)); }
+  runas (Ada) { Assert.Equal("0", RowText(ReportQuery.RunNow("orders", Orders([Curated("waiting")])), 0)); }
+  runas (Bo) { Assert.Equal("2", RowText(ReportQuery.RunNow("orders", Orders([Curated("waiting")])), 0)); }
 }
 
 [Test(Roastery)]
@@ -65,12 +65,12 @@ void a_quiet_period_says_there_is_nothing_in_it() {
 void a_second_source_joins_the_breakdown_on_the_grouping_of_the_same_name() {
   var o = TheOrderReport();
   var l = TheLineReport();
-  var a = RunOverview("orders", [o.Orders, l.Lines], [], [], null, 0, PeriodPreset.Last30Days);
+  var a = OverviewAnswer.Run("orders", [o.Orders, l.Lines], [], [], null, 0, PeriodPreset.Last30Days);
   Assert.Equal("", a.Problem);
   Assert.Equal("Orders: 7 · Lines: 9", String.Join(" · ", a.Figures.Select(f => $"{f.Label}: {f.Value}")));
   Assert.Equal("City | 3 | 3\nCoast | 2 | 3\nNorth | 2 | 3", Rows(a.Breakdown));
-  Assert.Equal("Lines", HeadingOf(a.Breakdown.Columns[2], a.Words));
-  var byCourier = RunOverview("orders", [o.Orders, l.Lines], [], [], null, 2, PeriodPreset.Last30Days);
+  Assert.Equal("Lines", ReportWords.HeadingOf(a.Breakdown.Columns[2], a.Words));
+  var byCourier = OverviewAnswer.Run("orders", [o.Orders, l.Lines], [], [], null, 2, PeriodPreset.Last30Days);
   Assert.Equal("Bike courier | 3 | –\nPost | 3 | –\nFreight | 1 | –", Rows(byCourier.Breakdown));
 }
 
@@ -79,7 +79,7 @@ void a_second_source_joins_the_breakdown_on_the_grouping_of_the_same_name() {
 [Test(Roastery)]
 [runas(Ada)]
 void each_source_of_an_overview_answers_the_reader() {
-  var a = RunOverview("orders", [TheOrderReport().Orders, TheLineReport().Lines], [], [], null, 0, PeriodPreset.Last30Days);
+  var a = OverviewAnswer.Run("orders", [TheOrderReport().Orders, TheLineReport().Lines], [], [], null, 0, PeriodPreset.Last30Days);
   Assert.Equal("North | 2 | 3\nCoast | 1 | 2", Rows(a.Breakdown));
 }
 
@@ -89,6 +89,6 @@ void each_source_of_an_overview_answers_the_reader() {
 [runas(Olle)]
 void a_measure_the_source_does_not_have_is_refused() {
   var forged = new ReportMeasure { Label = "Margin", Source = "orders", Measure = new ExploreMeasure { Name = "margin" } };
-  var a = RunOverview("orders", [TheOrderReport().Orders, forged], [], [], null, 0, PeriodPreset.Last30Days);
+  var a = OverviewAnswer.Run("orders", [TheOrderReport().Orders, forged], [], [], null, 0, PeriodPreset.Last30Days);
   Assert.Equal("'Margin' is not one of the measures of Orders.", a.Problem);
 }

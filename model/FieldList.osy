@@ -1,0 +1,56 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// The fields a report can use, nearest first: the app's own groupings, then every field the reader may reach — its
+/// trail beside its name, searchable across the whole graph. A picked field opens what can be done with it.
+[Composable]
+internal component FieldList(List<ExploreField> fields, ReportSource source, string search, string picked,
+                           Action<ExploreField> onPick, Action<ExploreField> onGroup,
+                           Action<ExploreField, MeasureKind, decimal> onMeasure, Action<ExploreField> onFilter) {
+  bool lists = false;
+  action ToggleLists() { lists = !lists; }
+  live var words = search.Trim().ToLower();
+  live var suggested = words == "" ? source.Dimensions.Select(d => ReportWords.FieldNamed(fields, d.Field)).Where(f => f != null).ToList() : [];
+  // Every field once: a suggested one is not listed a second time under "Every field".
+  // Nearest first: the root's own fields, then one relation away, then further; a field past a LIST (one per line,
+  // one per assignment) comes last of all, folded until asked for — it answers a different question.
+  live var matching = fields.Where(f => (words != "" || !source.Dimensions.Any(d => d.Field == f.Path))
+                                        && (words == "" || f.Label.ToLower().Contains(words) || ReportWords.TrailText(f).ToLower().Contains(words)
+                                            || ReportSource.FieldWord(source, f.Path, f.Label).ToLower().Contains(words)))
+                            .ToList();
+  live var shown = matching.Where(f => f.Through == "").OrderBy(f => f.Depth).Take(120).ToList();
+  live var listed = matching.Where(f => f.Through != "").OrderBy(f => f.Depth).Take(80).ToList();
+  render {
+    Stack(gap: 0, w: "100%", role: UiRole.List, label: "Fields") {
+      if (suggested.Count > 0) {
+        FieldHeading("Suggested");
+        foreach (var f in suggested) {
+          FieldRow(f!, source, picked == f!.Path, onPick, onGroup, onMeasure, onFilter,
+                   name: source.Dimensions.First(d => d.Field == f!.Path).Label);
+        }
+        FieldHeading("Every field");
+      }
+      if (shown.Count == 0 && listed.Count == 0) {
+        Text($"No field is called \"{search}\".", fontSize: FontSize.Label, color: Colors.TextMuted, px: 4, py: 3);
+      }
+      foreach (var f in shown) {
+        FieldRow(f, source, picked == f.Path, onPick, onGroup, onMeasure, onFilter);
+      }
+      if (listed.Count > 0) {
+        Pressable(onClick: ToggleLists, label: lists ? "Hide fields through lists" : $"Fields through lists ({listed.Count})",
+                  px: 4, py: 3, w: "100%", textAlign: TextAlign.Start, expanded: lists, display: Display.Flex, gap: 2,
+                  align: Align.Center) {
+          Icon(lists ? Icons.ChevronDown : Icons.ChevronRight, size: 14, color: Colors.TextMuted);
+          Text(lists ? "Fields through lists" : $"Fields through lists ({listed.Count})", fontSize: FontSize.Caption,
+               fontWeight: FontWeight.Semibold, color: Colors.TextMuted);
+        }
+        if (lists) {
+          foreach (var f in listed) {
+            FieldRow(f, source, picked == f.Path, onPick, onGroup, onMeasure, onFilter);
+          }
+        }
+      }
+    }
+  }
+}

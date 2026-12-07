@@ -1,0 +1,7 @@
+namespace Osysharp.Reports;
+
+internal component FieldHeading(string text) {
+  render {
+    Text(text, fontSize: FontSize.Caption, fontWeight: FontWeight.Semibold, color: Colors.TextMuted, px: 4, pt: 4, pb: 1);
+  }
+}

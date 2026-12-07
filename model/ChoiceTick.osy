@@ -1,0 +1,14 @@
+namespace Osysharp.Reports;
+
+/// One value a filter can tick — a choice's member, a record — drawn as a pill that reads as ticked or not.
+internal component ChoiceTick(string label, bool on, Action onToggle) {
+  render {
+    Pressable(onClick: onToggle, label: label, role: UiRole.Checkbox, checked: on, display: Display.Flex, gap: 2,
+              align: Align.Center, px: 3, py: 1, rounded: Radius.Pill, borderW: 1,
+              border: on ? Colors.Primary : Colors.Border, bg: on ? Colors.Primary.Subtle : Colors.Surface,
+              color: on ? Colors.Primary.Strong : Colors.OnSurface) {
+      if (on) { Icon(Icons.Check, size: 14); }
+      Text(label, fontSize: FontSize.Label, fontWeight: on ? FontWeight.Medium : FontWeight.Regular, whiteSpace: WhiteSpace.Nowrap);
+    }
+  }
+}

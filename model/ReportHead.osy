@@ -1,0 +1,52 @@
+namespace Osysharp.Reports;
+
+/// The builder's head: the source's title (or the saved report's name), the period in words, the period presets, and
+/// the saved reports, export and save.
+internal component ReportHead(ReportDesk desk, string savedAs, string period, PeriodPreset preset, Action<PeriodPreset> onPeriod,
+                     Action<Guid> onLoad, Action onSave, Action onExport, string csv, Action<DateOnly, DateOnly> onDates,
+                     DateOnly? first, DateOnly? last) {
+  bool menu = false;
+  action ToggleMenu() { menu = !menu; }
+  action CloseMenu() { menu = false; }
+  action Load(Guid id) { menu = false; onLoad(id); }
+  render {
+    Stack(gap: 3, px: Layout.AtLeast(Tablet) ? 6 : 4, pt: 5, pb: 3, bg: Colors.Bg, borderBW: 1, border: Colors.Border) {
+      Row(gap: 3, align: Align.Center, wrap: Wrapping.Wrap) {
+        Stack(gap: 0, grow: 1, minW: "0") {
+          Text(savedAs != "" ? savedAs : desk.Source.Title, fontSize: FontSize.Title, fontWeight: FontWeight.Semibold,
+               letterSpacing: "-0.02em");
+          if (period != "") {
+            Text(savedAs != "" ? $"{desk.Source.Title} · {period}" : period, fontSize: FontSize.Caption,
+                 color: Colors.TextMuted, fontVariant: FontVariant.TabularNums);
+          }
+        }
+        Row(gap: 2, align: Align.Center, shrink: 0) {
+        if (desk.Saved.Count > 0) {
+          Box(position: Position.Relative) {
+            Button("Saved reports", onPress: ToggleMenu, tone: Tone.Default);
+            if (menu) {
+              Backdrop(CloseMenu);
+              Menu(from: MenuFrom.BelowEnd, label: "Saved reports") {
+                foreach (var s in desk.Saved) {
+                  MenuItem(s.Shared ? $"{s.Name} · shared" : s.Name, () => Load(s.Id));
+                }
+              }
+            }
+          }
+        }
+        if (csv != "") {
+          Link(href: csv, label: "Download the CSV", px: 4, py: 2, rounded: Radius.Md, borderW: 1, border: Colors.Primary,
+               color: Colors.Primary, bg: Colors.Surface) {
+            Text("Download CSV", fontWeight: FontWeight.Medium, fontSize: FontSize.Label, whiteSpace: WhiteSpace.Nowrap);
+          }
+        } else {
+          Button("Export CSV", onPress: onExport, tone: Tone.Default);
+        }
+        Button("Save", onPress: onSave, tone: Tone.Primary);
+        }
+      }
+      // Its "Dates…" fields follow the dates (its own `on change`): opening a saved report moves them.
+      PeriodTabs(preset, onPeriod, onDates, first, last);
+    }
+  }
+}

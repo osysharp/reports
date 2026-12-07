@@ -1,0 +1,20 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+/// A measure the app names — "Orders", "Median time to ship" — in its own words, with how it reads and which way is
+/// better (a falling resolution time is good news).
+public class ReportMeasure {
+  /// The measure as the query runs it. Its `Name` is how a saved report names it.
+  public ExploreMeasure Measure = new ExploreMeasure();
+  /// The key of the source it belongs to — set by `ReportSource.Keyed(source)`, so an overview of one source can show another's
+  /// measure by reference. "" reads as the overview's own source.
+  public string Source = "";
+  /// What a person reads — "Median time to ship".
+  public string Label = "";
+  /// One line on what it counts, shown under the figure and in the builder.
+  public string Hint = "";
+  public FigureFormat Format = FigureFormat.Count;
+  /// A rise is good news (orders) — false when a fall is (time to resolve).
+  public bool HigherIsBetter = true;
+}

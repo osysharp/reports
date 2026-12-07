@@ -1,0 +1,63 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.Csv;
+
+/// A report as a CSV file that says what the screen says, and the link that downloads it.
+public static class ReportExport {
+  // ── a CSV that says what the screen says ──────────────────────────────────────────────────────────────────────────────
+
+  /// The result as CSV — the headings the table shows and every cell as `ReportWords.CellText` writes it, so a spreadsheet holds what
+  /// the screen showed, row for row. Byte-order mark, quoting and formula-safety are the Csv kit's.
+  public static string Csv(ExploreResult result, ReportSource? source) {
+    List<string> head = [];
+    foreach (var c in result.Columns) { head.Add(ReportWords.HeadingOf(c, source)); }
+    List<List<string>> rows = [];
+    foreach (var r in result.Rows) {
+      List<string> line = [];
+      for (var i = 0; i < result.Columns.Count; i = i + 1) {
+        var c = result.Columns[i];
+        line.Add(ReportWords.CellText(r.Cells[i], c.Kind, ReportWords.FormatOf(c, source)));
+      }
+      rows.Add(line);
+    }
+    return CsvTable.Write(head, rows);
+  }
+
+  /// The CSV of `query` over the source filed under `key` for the period — run as the screen runs it (`ReportAnswer.Run`:
+  /// the same period on the same clock, the same zero-filled trend), so an export says what the page said. "" when the
+  /// report cannot run.
+  [Authorize(ReadsReports)]
+  public static string CsvOf(string key, ExploreQuery query, PeriodPreset preset, DateOnly? first = null, DateOnly? last = null) {
+    var answer = ReportAnswer.Run(key, query, preset, first, last);
+    if (answer.Result.Problem != "") { return ""; }
+    return Csv(answer.Result, ReportSource.OfKey(key));
+  }
+
+  /// Keeps that CSV as a file and answers a link to download it that works for a few minutes. `name` is the file's name
+  /// ("orders-by-region"). "" when the report cannot run.
+  [Authorize(ReadsReports)]
+  public static string CsvLink(string key, ExploreQuery query, PeriodPreset preset, string name, DateOnly? first = null,
+                              DateOnly? last = null) {
+    var csv = CsvOf(key, query, preset, first, last);
+    if (csv == "") { return ""; }
+    var safe = SafeFileName(name == "" ? "report" : name);
+    var path = $"exports/reports/{safe}-{DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")}.csv";
+    File.WriteAllText(path, csv);
+    return File.SignedUrl(path);
+  }
+
+  /// Letters, digits and dashes — a file name a person's words cannot break.
+  internal static string SafeFileName(string name) {
+    var lower = name.ToLower();
+    var allowed = "abcdefghijklmnopqrstuvwxyz0123456789";
+    var chars = new List<string>();
+    foreach (var ch in lower.ToCharArray()) {
+      var s = $"{ch}";
+      chars.Add(allowed.Contains(s) ? s : "-");
+    }
+    var joined = String.Join("", chars);
+    while (joined.Contains("--")) { joined = joined.Replace("--", "-"); }
+    return joined.Trim('-') == "" ? "report" : joined.Trim('-');
+  }
+}

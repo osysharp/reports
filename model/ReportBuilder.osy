@@ -1,0 +1,290 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+
+//
+// ⚑ START FROM ONE THING, FOLLOW ITS RELATIONS. The fields panel is the root's fields and every field reached from it,
+//   each shown with its trail (Order › Café › Region), searchable by name across the whole reachable graph, the app's
+//   own groupings first. Picking a field offers only what makes sense for its kind — group by it, measure it, filter on
+//   it — and the answer below changes as it is picked.
+// ⚑ A FILTER IS A SENTENCE. Every filter shows as a chip that reads as one ("Status is Placed or Roasting", "Café is
+//   Larkspur"), and is removed with its ×. A filter on a field this reader can no longer reach (a saved report whose
+//   field was dropped, or that another person may read and they may not) stays on screen, marked, and the report says
+//   why it cannot run — it is never quietly dropped, because a dropped filter answers a wider question.
+
+/// THE REPORT BUILDER for `report`: fields on the left (on a phone, above), the report on the
+/// right — its groupings, measures and filters as chips, the figures or the chart and table under them, live. Saved
+/// reports open from the menu; Save keeps the question (never the numbers) for oneself or, for somebody who may share
+/// reports, for the team. `open`: a saved report to open with.
+[Composable]
+public component ReportBuilder(ReportSource report, Guid? open = null) {
+  // The source is handed over as itself (a typed reference); the server is asked by its key.
+  live var source = report.Key;
+  ReportDesk? desk = null;
+  ReportAnswer? answer = null;
+  bool loading = true;
+  List<ExploreGroup> groups = [];
+  List<ExploreMeasure> measures = [];
+  // The conditions on the rows — a tree of "all of" / "any of" groups — and on the groups (HAVING).
+  ExploreFilterGroup where = new ExploreFilterGroup();
+  List<ExploreHaving> having = [];
+  // Which group a new condition goes into — its path of group indexes from the top ("", "0", "0/1").
+  string target = "";
+  bool addingHaving = false;
+  PeriodPreset preset = PeriodPreset.Last30Days;
+  // The days of a chosen period (`PeriodPreset.Custom`).
+  DateOnly? first = null;
+  DateOnly? last = null;
+  string search = "";
+  string picked = "";
+  ExploreField? filtering = null;
+  bool showFields = false;
+  // Saving and the saved list.
+  bool saving = false;
+  string saveName = "";
+  bool saveShared = false;
+  string savedAs = "";
+  string problem = "";
+  string csv = "";
+  // A drill-through: the rows one figure or one group counts, and what they are the rows of.
+  ReportAnswer? drill = null;
+  string drillOf = "";
+
+  on mount {
+    try {
+      desk = ReportDesk.Open(source);
+      if (desk != null && desk!.Source.Measures.Count > 0) { measures = [desk!.Source.Measures[0].Measure]; }
+      if (desk != null && open != null) { OpenSaved(open!.Value); }
+      Refresh();
+    } catch (Exception ex) { problem = ex.Message; loading = false; }
+  }
+
+  action Refresh() {
+    if (desk == null) { return; }
+    loading = true;
+    csv = "";
+    try { answer = ReportAnswer.Run(source, QueryNow(500), preset, first, last, compare: groups.Count == 0); }
+    catch (Exception ex) { problem = ex.Message; }
+    loading = false;
+  }
+
+  /// The report as it stands, as a query — `limit` groups at most.
+  ExploreQuery QueryNow(int limit) {
+    return new ExploreQuery { Root = desk!.Source.Root, GroupBy = groups, Measures = ReportSource.WithParts(measures, desk!.Source),
+                              Where = where, Having = groups.Count == 0 ? [] : having, SortBy = SortFor(), Limit = limit };
+  }
+
+  /// A category grouping is sorted by its first measure, largest first; a trend by its dates.
+  string SortFor() {
+    if (groups.Count == 0 || measures.Count == 0) { return ""; }
+    return groups[0].Bucket != null ? "" : measures[0].Name;
+  }
+
+  action Period(PeriodPreset p) { preset = p; first = null; last = null; drill = null; Refresh(); }
+  /// The rows behind group `index` of the table — counted by the report's first measure.
+  action DrillGroup(int index) {
+    if (answer == null || measures.Count == 0 || index < 0 || index >= answer!.Result.Rows.Count) { return; }
+    var row = answer!.Result.Rows[index];
+    drillOf = ReportWords.CellText(row.Cells[0], answer!.Result.Columns[0].Kind, ReportWords.FormatOf(answer!.Result.Columns[0], desk!.Source));
+    try { drill = ReportAnswer.RunRows(source, QueryNow(500), measures[0].Name, preset, first, last, answer!.Result.Columns, row); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  /// The rows behind the period's figure for the measure `name`.
+  action DrillFigure(string name, string label) {
+    drillOf = label;
+    try { drill = ReportAnswer.RunRows(source, QueryNow(500), name, preset, first, last); }
+    catch (Exception ex) { problem = ex.Message; }
+  }
+  action CloseDrill() { drill = null; }
+  action Dates(DateOnly from, DateOnly to) { preset = PeriodPreset.Custom; first = from; last = to; drill = null; Refresh(); }
+  action Pick(ExploreField f) { picked = picked == f.Path ? "" : f.Path; }
+  action GroupBy(ExploreField f) {
+    if (groups.Any(g => g.Field == f.Path) || groups.Count >= 2) { picked = ""; return; }
+    var next = groups.ToList();
+    next.Add(new ExploreGroup { Field = f.Path });
+    groups = next;
+    picked = "";
+    showFields = false;
+    Refresh();
+  }
+  action Ungroup(ExploreGroup g) {
+    groups = groups.Where(x => x.Field != g.Field).ToList();
+    if (groups.Count == 0) { having = []; }
+    Refresh();
+  }
+  action Bucket(ExploreGroup g, TimeBucket b) {
+    groups = groups.Select(x => x.Field == g.Field ? new ExploreGroup { Field = x.Field, Bucket = b } : x).ToList();
+    Refresh();
+  }
+  action Measure(ExploreMeasure m) {
+    if (measures.Any(x => x.Name == m.Name)) { return; }
+    var next = measures.ToList();
+    next.Add(m);
+    measures = next;
+    picked = "";
+    showFields = false;
+    Refresh();
+  }
+  action MeasureField(ExploreField f, MeasureKind kind, decimal fraction) {
+    Measure(new ExploreMeasure { Name = $"{kind}:{fraction}:{f.Path}", Kind = kind, Field = f.Path, Fraction = fraction });
+  }
+  action Unmeasure(ExploreMeasure m) {
+    if (measures.Count <= 1) { return; }
+    measures = measures.Where(x => x.Name != m.Name).ToList();
+    having = having.Where(h => h.Measure != m.Name).ToList();
+    Refresh();
+  }
+  /// A field picked to filter on goes into the group the person last chose to add to ("Add condition"), or the top.
+  action StartFilter(ExploreField f) { filtering = f; picked = ""; showFields = false; }
+  action ApplyFilter(ExploreFilter f) {
+    var group = ReportWords.GroupAt(where, target);
+    group.Filters = group.Filters.Where(x => x.Field != f.Field).ToList();
+    group.Filters.Add(f);
+    Touch();
+    filtering = null;
+    Refresh();
+  }
+  action CancelFilter() { filtering = null; }
+  action RemoveFilter(string path, ExploreFilter f) {
+    var group = ReportWords.GroupAt(where, path);
+    group.Filters = group.Filters.Where(x => x != f).ToList();
+    Touch();
+    Refresh();
+  }
+  /// "Add condition" in a group: the next field picked to filter goes there. On a phone it opens the fields.
+  action AddConditionTo(string path) { target = path; showFields = true; }
+  action AddGroupTo(string path) {
+    var group = ReportWords.GroupAt(where, path);
+    group.Groups.Add(new ExploreFilterGroup { Match = group.Match == FilterMatch.All ? FilterMatch.Any : FilterMatch.All });
+    target = path == "" ? $"{group.Groups.Count - 1}" : $"{path}/{group.Groups.Count - 1}";
+    Touch();
+  }
+  action RemoveGroup(string path) {
+    var slash = path.LastIndexOf("/");
+    var parent = ReportWords.GroupAt(where, slash < 0 ? "" : path.Substring(0, slash));
+    var at = Convert.ToInt(slash < 0 ? path : path.Substring(slash + 1));
+    parent.Groups.RemoveAt(at);
+    target = "";
+    Touch();
+    Refresh();
+  }
+  action Flip(string path) {
+    var group = ReportWords.GroupAt(where, path);
+    group.Match = group.Match == FilterMatch.All ? FilterMatch.Any : FilterMatch.All;
+    Touch();
+    Refresh();
+  }
+  /// The tree was changed in place: a new top makes the page read it again.
+  void Touch() { where = new ExploreFilterGroup { Match = where.Match, Filters = where.Filters, Groups = where.Groups }; }
+  action StartHaving() { addingHaving = true; }
+  action CancelHaving() { addingHaving = false; }
+  action ApplyHaving(ExploreHaving h) {
+    var next = having.ToList();
+    next.Add(h);
+    having = next;
+    addingHaving = false;
+    Refresh();
+  }
+  action RemoveHaving(ExploreHaving h) { having = having.Where(x => x != h).ToList(); Refresh(); }
+  action ToggleFields() { showFields = !showFields; }
+
+  action OpenSaved(Guid id) {
+    var r = SavedReport.OpenById(id);
+    if (r == null) { problem = "That report is not one you may open."; return; }
+    groups = r!.Query.GroupBy;
+    measures = r!.Query.Measures.Where(m => !r!.Query.Measures.Any(x => x.Kind == MeasureKind.Ratio && (x.Numerator == m.Name || x.Denominator == m.Name))).ToList();
+    where = r!.Query.Where;
+    having = r!.Query.Having;
+    preset = r!.Period;
+    first = r!.FirstDay;
+    last = r!.LastDay;
+    savedAs = r!.Name;
+    saveName = r!.Name;
+    saveShared = r!.Shared;
+  }
+  action Load(Guid id) { OpenSaved(id); Refresh(); }
+  action StartSave() { saving = true; if (saveName == "") { saveName = desk == null ? "" : desk!.Source.Title; } }
+  action CancelSave() { saving = false; }
+  action Save() {
+    if (desk == null) { return; }
+    problem = "";
+    try {
+      var q = new ExploreQuery { Root = desk!.Source.Root, GroupBy = groups, Measures = measures, Where = where,
+                                 Having = groups.Count == 0 ? [] : having, SortBy = SortFor() };
+      SavedReport.SaveAs(source, saveName, q, preset, saveShared, first, last);
+      savedAs = saveName.Trim();
+      saving = false;
+      desk = ReportDesk.Open(source);
+    } catch (Exception ex) { problem = ex.Message; }
+  }
+  action Export() {
+    if (desk == null) { return; }
+    csv = ReportExport.CsvLink(source, QueryNow(5000), preset, savedAs != "" ? savedAs : desk!.Source.Title, first, last);
+  }
+
+  render {
+    Stack(gap: 0, w: "100%", minH: "100%", bg: Colors.Bg, label: desk == null ? "Report" : desk!.Source.Title) {
+      if (desk == null && !loading) {
+        Stack(p: 6) { Alert(problem != "" ? problem : "This app has no report by that name.", tone: Tone.Danger); }
+      }
+      if (desk != null) {
+        ReportHead(desk!, savedAs, answer == null ? "" : answer!.Period, preset, Period, Load, StartSave, Export, csv,
+                   Dates, first, last);
+        if (saving) {
+          SaveReportBar(saveName, saveShared, Save, CancelSave, problem) {
+            Field("Report name", value: saveName, placeholder: ReportSource.NameHint(desk!.Source), onEnter: Save);
+            Checkbox("Share with everybody who reads reports", value: saveShared);
+          }
+        }
+        Row(gap: 0, align: Align.Start, w: "100%", grow: 1, minH: "0", wrap: Layout.AtLeast(Tablet) ? Wrapping.Nowrap : Wrapping.Wrap) {
+          if (Layout.AtLeast(Tablet) || showFields) {
+            Stack(gap: 0, w: Layout.AtLeast(Tablet) ? "320px" : "100%", shrink: 0, bg: Colors.Surface,
+                  borderRW: Layout.AtLeast(Tablet) ? 1 : 0, borderBW: Layout.AtLeast(Tablet) ? 0 : 1, border: Colors.Border,
+                  position: Layout.AtLeast(Tablet) ? Position.Sticky : Position.Static, top: 0,
+                  maxH: Layout.AtLeast(Tablet) ? "100vh" : "none", overflowY: Overflow.Auto, label: "Fields") {
+              Stack(gap: 2, p: 4, borderBW: 1, border: Colors.Border) {
+                Field("Find a field", value: search, placeholder: ReportSource.SearchHint(desk!.Source));
+              }
+              FieldList(desk!.Fields, desk!.Source, search, picked, Pick, GroupBy, MeasureField, StartFilter);
+            }
+          }
+          Stack(gap: 5, grow: 1, minW: "0", p: Layout.AtLeast(Tablet) ? 6 : 4) {
+            if (!Layout.AtLeast(Tablet)) {
+              Button(showFields ? "Hide fields" : "Add a field", onPress: ToggleFields, tone: Tone.Default);
+            }
+            ReportChips(groups, measures, desk!.Fields, desk!.Source, answer, Ungroup, Bucket, Unmeasure);
+            Stack(gap: 3, w: "100%", p: 4, bg: Colors.Surface, rounded: Radius.Lg, borderW: 1, border: Colors.Border,
+                  role: UiRole.Region, label: "Conditions") {
+              FilterTree(where, "", 0, desk!.Fields, answer, target, RemoveFilter, AddConditionTo, AddGroupTo, RemoveGroup, Flip);
+              if (filtering != null) {
+                // Keyed by the field and the group it lands in: the editor's operator, ticks and text are seeded from
+                // them, and on a wide screen another field can be picked while it is open.
+                FilterEditor(source, filtering!, ReportWords.GroupAt(where, target).Filters.FirstOrDefault(x => x.Field == filtering!.Path),
+                             ApplyFilter, CancelFilter, key: target + "/" + filtering!.Path);
+              }
+              if (groups.Count > 0) {
+                Box(w: "100%", borderTW: 1, border: Colors.Border, pt: 3) {
+                  HavingLine(having, measures, desk!.Fields, desk!.Source, addingHaving, StartHaving, ApplyHaving, CancelHaving, RemoveHaving);
+                }
+              }
+            }
+            if (problem != "" && !saving) { Alert(problem, tone: Tone.Danger); }
+            ReportStatus(loading ? null : (answer == null ? null : answer!.Result), desk!.Source.Nouns, loading);
+            if (!loading && answer != null && answer!.Result.Problem == "" && answer!.Result.Rows.Count > 0) {
+              if (groups.Count == 0) {
+                ReportTotals(answer!, desk!.Source, desk!.Source.RowFields.Count > 0 ? DrillFigure : null);
+              } else {
+                ReportChart(answer!.Result, desk!.Source, bucket: answer!.Bucket);
+                Stack(gap: 0, w: "100%", bg: Colors.Surface, rounded: Radius.Lg, borderW: 1, border: Colors.Border, overflow: Overflow.Hidden) {
+                  ReportTable(answer!.Result, desk!.Source, label: desk!.Source.Title,
+                              onRow: desk!.Source.RowFields.Count > 0 && measures.Count > 0 ? DrillGroup : null);
+                }
+              }
+              if (drill != null) { ReportRows(drill!, desk!.Source, drillOf, CloseDrill); }
+            }
+          }
+        }
+      }
+    }
+  }
+}

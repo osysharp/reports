@@ -1,0 +1,12 @@
+namespace Osysharp.Reports;
+
+/// A titled card on the overview.
+internal component OverviewCard(string title) {
+  render {
+    Stack(gap: 2, w: "100%", bg: Colors.Surface, rounded: Radius.Lg, borderW: 1, border: Colors.Border, pt: 4,
+          overflow: Overflow.Hidden, role: UiRole.Region, label: title) {
+      Text(title, fontSize: FontSize.Label, fontWeight: FontWeight.Semibold, px: 4);
+      Slot;
+    }
+  }
+}

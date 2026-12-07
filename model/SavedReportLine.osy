@@ -1,0 +1,10 @@
+namespace Osysharp.Reports;
+
+/// One saved report, as a list shows it.
+public class SavedReportLine {
+  public Guid Id;
+  public string Name = "";
+  public bool Shared;
+  public bool Mine;
+  public string Owner = "";
+}

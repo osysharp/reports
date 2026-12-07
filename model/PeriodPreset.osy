@@ -1,0 +1,21 @@
+namespace Osysharp.Reports;
+
+//
+// ⚑ A DAY IS THE TEAM'S DAY. "Last 30 days" is thirty calendar days on the app's clock (Settings › Time and date) — counted on
+//   the calendar, not as 30 × 24 hours, so a period that crosses the change to summer time still starts at midnight.
+//   A period is [From, To): From is the first instant in it, To the first instant after it.
+
+/// The periods a person picks from. ⚠ Appended, never inserted.
+public enum PeriodPreset {
+  [Label("Today")] Today,
+  [Label("Last 7 days")] Last7Days,
+  [Label("Last 30 days")] Last30Days,
+  [Label("Last 90 days")] Last90Days,
+  [Label("This week")] ThisWeek,
+  [Label("This month")] ThisMonth,
+  [Label("Last month")] LastMonth,
+  [Label("This quarter")] ThisQuarter,
+  [Label("This year")] ThisYear,
+  /// Two dates a person chose.
+  [Label("Custom")] Custom
+}

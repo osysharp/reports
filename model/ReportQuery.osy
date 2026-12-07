@@ -1,0 +1,81 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Identity;
+using Osysharp.Explore;
+using Osysharp.TimeZone;
+
+/// Running a report's query as its reader — the fields a source offers, the answer over a period, the choices a filter
+/// lists. SECURITY-INVARIANT reports-run-as-the-viewer: each runs as whoever calls it.
+public static class ReportQuery {
+  /// Runs `query` over the source filed under `key` AS THINGS STAND — no period: what is open now, whenever it arrived.
+  /// For a backlog, never for a count of what happened (that has a period, and `ReportAnswer.Run` keeps it).
+  [Authorize(ReadsReports)]
+  public static ExploreResult RunNow(string key, ExploreQuery query) {
+    var source = ReportSource.OfKey(key);
+    if (source == null) { return new ExploreResult { Problem = "This app does not report on that." }; }
+    var clock = AppClock.Current();
+    var q = JsonSerializer.Deserialize<ExploreQuery>(JsonSerializer.Serialize(query));
+    q.Root = source.Root;
+    q.Zone = clock.TimeZone;
+    q.WeekStart = clock.WeekStart;
+    q.Pivots = ReportSource.Pivots();
+    return Explore.Run(q);
+  }
+
+  /// `query` kept to `period` on its source's date, and run as the reader.
+  internal static ExploreResult RunOver(ReportSource source, ExploreQuery query, ReportPeriod period) {
+    var q = JsonSerializer.Deserialize<ExploreQuery>(JsonSerializer.Serialize(query));
+    q.Root = source.Root;
+    q.Zone = period.Zone;
+    q.WeekStart = period.WeekStart;
+    q.Pivots = ReportSource.Pivots();
+    foreach (var g in q.GroupBy) {
+      if (g.Bucket == null && ReportSource.IsDateField(source, g.Field)) { g.Bucket = period.Bucket; }
+    }
+    // The period is ONE MORE condition beside everything the report says: all of (the period, the report's own tree).
+    if (source.Date != "") { q.Where = new ExploreFilterGroup { Filters = [ReportPeriod.FilterIn(source.Date, period)], Groups = [q.Where] }; }
+    var result = Explore.Run(q);
+    if (result.Problem == "" && q.GroupBy.Count == 1 && q.GroupBy[0].Bucket != null && result.Columns.Count > 0
+        && result.Columns[0].Kind == FieldKind.Date && q.GroupBy[0].Bucket == period.Bucket) {
+      return ReportPeriod.EveryBucket(result, period);
+    }
+    return result;
+  }
+
+  /// The rows a reference filter may pick — the records of `path`'s entity whose name holds `search`, as the reader may
+  /// read them, at most twenty.
+  [Authorize(ReadsReports)]
+  public static List<ExploreChoice> Choices(string key, string path, string search) {
+    var source = ReportSource.OfKey(key);
+    if (source == null) { return []; }
+    return Explore.Choices(source.Root, path, search, 20);
+  }
+
+  //
+  // ⚑ AS THE READER, ALWAYS. These run as whoever calls them; the platform compiles the query under their read rules, so
+  //   two people opening one shared report each see their own rows (SECURITY-INVARIANT reports-run-as-the-viewer).
+  // ⚑ ONLY OVER WHAT THE APP REPORTS ON. A query names one of the app's `ReportSource` roots, or it is refused — a page
+  //   cannot point the builder at an entity the app never offered for reporting.
+
+  /// The fields a reader may reach from the source filed under `key` — the app's curated groupings and measures come
+  /// first in the builder; these are everything else, from the model, as this reader may read it.
+  [Authorize(ReadsReports)]
+  public static List<ExploreField> Fields(string key, int depth = 3) {
+    var source = ReportSource.OfKey(key);
+    if (source == null) { return []; }
+    return Explore.Fields(source.Root, depth, ReportSource.Pivots());
+  }
+
+  /// Runs `query`, which must start from one of the app's sources. The answer is aggregated rows — never more than the
+  /// query's limit — or a sentence saying why it could not run.
+  [Authorize(ReadsReports)]
+  public static ExploreResult Run(ExploreQuery query) {
+    if (ReportSource.OfRoot(query.Root) == null) {
+      return new ExploreResult { Problem = "This app does not report on that. Choose one of its reports." };
+    }
+    // The app's own rows read as columns — never the page's: what a path through a keyed collection means is the app's.
+    var q = JsonSerializer.Deserialize<ExploreQuery>(JsonSerializer.Serialize(query));
+    q.Pivots = ReportSource.Pivots();
+    return Explore.Run(q);
+  }
+}

@@ -1,0 +1,23 @@
+namespace Osysharp.Reports;
+
+using Osysharp.Explore;
+using Osysharp.Charts;
+
+/// What a report says when it has nothing to show: why it could not run, that the period holds nothing, or that it
+/// was cut at its limit.
+internal component ReportStatus(ExploreResult? result, string nouns = "rows", bool loading = false) {
+  render {
+    if (loading || result == null) {
+      Stack(gap: 3, p: 4, w: "100%", label: "Loading the report") { SkeletonText(); SkeletonText(); SkeletonText(); }
+    } else if (result!.Problem != "") {
+      Alert(result!.Problem, title: "This report could not run", tone: Tone.Danger);
+    } else if (result!.Rows.Count == 0) {
+      EmptyState("Nothing here yet", body: $"No {nouns} in this period match. Widen the period, or take a filter off.") {
+        slot icon { Icon(Icons.Chart, size: 28, color: Colors.TextMuted); }
+      }
+    } else if (result!.Truncated) {
+      Text($"Showing the first {result!.Rows.Count} groups. Add a filter or a coarser grouping to see them all.",
+           fontSize: FontSize.Label, color: Colors.TextSecondary, role: UiRole.Status);
+    }
+  }
+}

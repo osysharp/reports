@@ -1,0 +1,33 @@
+# Osysharp.Reports — changes
+
+## 2.0.0
+- Grouped into classes (`osy restructure`). Calls move:
+  - `CellText(…)` → `ReportWords.CellText(…)`
+  - `DateFilterValues(…)` → `ReportPeriod.DateFilterValues(…)`
+  - `DeleteSavedReport(…)` → `SavedReport.Discard(…)`
+  - `FilterWords(…)` → `ReportWords.FilterWords(…)`
+  - `FormatOf(…)` → `ReportWords.FormatOf(…)`
+  - `GroupSentence(…)` → `ReportWords.GroupSentence(…)`
+  - `HeadingOf(…)` → `ReportWords.HeadingOf(…)`
+  - `Keyed(…)` → `ReportSource.Keyed(…)`
+  - `OpenReport(…)` → `SavedReport.OpenById(…)`
+  - `OpenReportDesk(…)` → `ReportDesk.Open(…)`
+  - `OverviewCsvLink(…)` → `OverviewAnswer.CsvLink(…)`
+  - `ReportChoices(…)` → `ReportQuery.Choices(…)`
+  - `ReportCsv(…)` → `ReportExport.Csv(…)`
+  - `ReportCsvLink(…)` → `ReportExport.CsvLink(…)`
+  - `ReportCsvOf(…)` → `ReportExport.CsvOf(…)`
+  - `ReportFields(…)` → `ReportQuery.Fields(…)`
+  - `ReportSourceOrNull(…)` → `ReportSource.OfKey(…)`
+  - `RunOverview(…)` → `OverviewAnswer.Run(…)`
+  - `RunReport(…)` → `ReportQuery.Run(…)`
+  - `RunSourceNow(…)` → `ReportQuery.RunNow(…)`
+  - `RunSourceReport(…)` → `ReportAnswer.Run(…)`
+  - `RunSourceRows(…)` → `ReportAnswer.RunRows(…)`
+  - `SaveReport(…)` → `SavedReport.SaveAs(…)`
+  - `SavedReportsFor(…)` → `SavedReport.LinesFor(…)`
+  - `WithParts(…)` → `ReportSource.WithParts(…)`
+- No longer public, so a project cannot call them: `BucketEnd(…)` (now `ReportPeriod.BucketEnd(…)`), `BucketLabel(…)` (now `ReportPeriod.BucketLabel(…)`), `BucketLabels(…)` (now `ReportWords.BucketLabels(…)`), `ChangeIsFlat(…)` (now `ReportAnswer.ChangeIsFlat(…)`), `ChangeIsGood(…)` (now `ReportAnswer.ChangeIsGood(…)`), `ChangeWords(…)` (now `ReportAnswer.ChangeWords(…)`), `ChartValue(…)` (now `ReportWords.ChartValue(…)`), `DurationWords(…)` (now `ReportWords.DurationWords(…)`), `EveryBucket(…)` (now `ReportPeriod.EveryBucket(…)`), `FieldNamed(…)` (now `ReportWords.FieldNamed(…)`), `GroupAt(…)` (now `ReportWords.GroupAt(…)`), `GroupWords(…)` (now `ReportWords.GroupWords(…)`), `HavingWords(…)` (now `ReportWords.HavingWords(…)`), `HintOf(…)` (now `ReportWords.HintOf(…)`), `InPeriod(…)` (now `ReportPeriod.FilterIn(…)`), `IsDateField(…)` (now `ReportSource.IsDateField(…)`), `IsDurationMeasure(…)` (now `ReportWords.IsDurationMeasure(…)`), `KindMark(…)` (now `ReportWords.KindMark(…)`), `LabelsOf(…)` (now `ReportWords.LabelsOf(…)`), `MeasureNamed(…)` (now `ReportSource.MeasureNamed(…)`), `MeasureWords(…)` (now `ReportWords.MeasureWords(…)`), `MeasuresNamed(…)` (now `ReportSource.MeasuresNamed(…)`), `NameHint(…)` (now `ReportSource.NameHint(…)`), `NameOfMeasure(…)` (now `OverviewAnswer.NameOfMeasure(…)`), `OpenSavedReport(…)` (now `SavedReport.QueryOf(…)`), `OverviewWords(…)` (now `ReportSource.WithOverviewWords(…)`), `PeriodOf(…)` (now `ReportPeriod.Resolve(…)`), `PeriodWords(…)` (now `ReportPeriod.Words(…)`), `PresetShort(…)` (now `ReportPeriod.ShortLabel(…)`), `PreviousOf(…)` (now `ReportPeriod.PreviousOf(…)`), `Quiet(…)` (now `OverviewAnswer.IsQuiet(…)`), `ReportPivots(…)` (now `ReportSource.Pivots(…)`), `RunOver(…)` (now `ReportQuery.RunOver(…)`), `SafeFileName(…)` (now `ReportExport.SafeFileName(…)`), `SameScale(…)` (now `ReportWords.SameScale(…)`), `SearchHint(…)` (now `ReportSource.SearchHint(…)`), `SeriesOf(…)` (now `ReportWords.SeriesOf(…)`), `SourceForRoot(…)` (now `ReportSource.OfRoot(…)`), `SourceOfMeasure(…)` (now `OverviewAnswer.SourceOfMeasure(…)`), `TableCols(…)` (now `ReportWords.TableCols(…)`), `TrailIn(…)` (now `ReportWords.TrailIn(…)`), `TrailOf(…)` (now `ReportWords.TrailOf(…)`), `TrailText(…)` (now `ReportWords.TrailText(…)`), `TrailWords(…)` (now `ReportWords.TrailWords(…)`); `BucketWords(…)`, `BucketsOf(…)`, `CheckedSpecs(…)`, `GroupNarrowing(…)`, `KeyOfCell(…)`, `NumberWords(…)`, `OverviewBreakdown(…)`, `OverviewFor(…)`, `ReportSources()`, `TrendWords(…)`. They are the package's own now.
+- Removed: the component `ChipLine`, which nothing drew.
+- Published tools, actions and actors keep their names: what calls them by name is unchanged.
+- A project moves when it bumps the kit: `use Osysharp.Reports@2;`, then the calls above.

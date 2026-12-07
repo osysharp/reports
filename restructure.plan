@@ -1,0 +1,202 @@
+# restructure.plan — Osysharp.Reports
+# Written by `osy restructure --plan`. It changes no source: review it in a diff, then choose
+#   a home: add `pin <Name> -> <Type>` under "pins";
+#   a name: edit the third column of its line in the rename list;
+#   a class or an actor stays a type where it is: add `keep <Name>` under "pins";
+#   a narrower member: add `private <Name>` or `internal <Name>` under "pins" (the tool never narrows by itself).
+# Run `osy restructure --plan` again: it keeps your lines and checks each one.
+# `osy restructure --apply` moves exactly the rows below, and refuses a plan the code no longer gives.
+#
+# folder: the whole package
+# 45 declarations: 0 given a home (0 as instance members, 0 beside their type), 0 tied, 0 with no home, 45 stay.
+# names: 0 renamed, 0 need a name, 0 keep theirs.
+
+## dependents — 3 projects use the package: read for what they name, rewritten by --apply, checked and tested with it
+../../Apps/harbour            app
+../work-queues-reports        package
+../work-queues-reports/tests  app
+
+## docs — 2 pages read, 6 osy samples: rewritten by --apply through the same map; a part of a sample that does not parse is left as it is
+../../Docs/reference/ui/reports-kit.md
+README.md
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/reports-kit.md:34
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/reports-kit.md:50
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/reports-kit.md:57
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/reports-kit.md:64
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/reports-kit.md:70
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/reports-kit.md:76
+# left untouched, does not parse as Osy#: ../../Docs/reference/ui/reports-kit.md:238
+# left untouched, does not parse as Osy#: README.md:12
+
+## homes — name, kind, home, as; why; how many references name it
+
+## stays
+ChipLine                component # a type of its own
+ChoiceTick              component # a type of its own
+FieldHeading            component # a type of its own
+FieldList               component # a type of its own
+FieldRow                component # a type of its own
+FigureFormat            enum      # an enum keeps its name and place (it may type a stored field)
+FilterEditor            component # a type of its own
+FilterTree              component # a type of its own
+HavingEditor            component # a type of its own
+HavingLine              component # a type of its own
+IReportSource           interface # an interface stays its own type
+OverviewAnswer          class     # a class with behaviour stays its own type
+OverviewCard            component # a type of its own
+OverviewFigure          class     # kept a type of its own: your `keep` line
+PeriodPreset            enum      # an enum keeps its name and place (it may type a stored field)
+PeriodTabs              component # a type of its own
+ReadsReports            policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+ReportAnswer            class     # a class with behaviour stays its own type
+ReportBuilder           component # a type of its own
+ReportChart             component # a type of its own
+ReportChip              component # a type of its own
+ReportChips             component # a type of its own
+ReportDesk              class     # a class with behaviour stays its own type
+ReportDimension         class     # kept a type of its own: your `keep` line
+ReportExport            class     # a class with behaviour stays its own type
+ReportFigure            component # a type of its own
+ReportFigures           component # a type of its own
+ReportHead              component # a type of its own
+ReportMeasure           class     # kept a type of its own: your `keep` line
+ReportOverview          component # a type of its own
+ReportPeriod            class     # a class with behaviour stays its own type
+ReportQuery             class     # a class with behaviour stays its own type
+ReportRows              component # a type of its own
+ReportSource            class     # a class with behaviour stays its own type
+ReportStatus            component # a type of its own
+ReportTable             component # a type of its own
+ReportTableCells        component # a type of its own
+ReportTableRow          component # a type of its own
+ReportTotals            component # a type of its own
+ReportWords             class     # a class with behaviour stays its own type
+SaveReportBar           component # a type of its own
+SavedReport             entity    # a type of its own
+SavedReportLine         class     # kept a type of its own: your `keep` line
+SavedReportOpen         class     # kept a type of its own: your `keep` line
+SharesReports           policy    # a virtual or supplied policy is answered by its top-level name; it stays (design §2.3)
+
+## ties — nothing is guessed: each stays where it is until you pin it
+
+## no home — nothing ties it to one of the folder's types; it stays
+
+## could be instance — its first parameter is its home, but it is published by name, a saga undo calls it, it has overloads, a caller passes null or it is [JudgedFor] a parameter, so it stays static
+
+## could be private — every reference is inside its home; the tool never narrows, a reviewer may (`private <Name>` under "pins")
+
+## internal components — public, and drawn only by the package's own components: --apply writes `internal component` (a public component is the package's surface; draw it from an app, or name it in the package's docs, to keep it public)
+
+## pins
+pin BucketEnd -> ReportPeriod
+pin BucketLabel -> ReportPeriod
+pin BucketLabels -> ReportWords
+pin BucketWords -> ReportWords
+pin BucketsOf -> ReportPeriod
+pin CellText -> ReportWords
+pin ChangeIsFlat -> ReportAnswer
+pin ChangeIsGood -> ReportAnswer
+pin ChangeWords -> ReportAnswer
+pin ChartValue -> ReportWords
+pin CheckedSpecs -> OverviewAnswer
+pin DateFilterValues -> ReportPeriod
+pin DeleteSavedReport -> SavedReport
+pin DurationWords -> ReportWords
+pin EveryBucket -> ReportPeriod
+pin FieldNamed -> ReportWords
+pin FieldWord -> ReportSource
+pin FilterWords -> ReportWords
+pin FormatOf -> ReportWords
+pin GroupAt -> ReportWords
+pin GroupNarrowing -> ReportAnswer
+pin GroupSentence -> ReportWords
+pin GroupWords -> ReportWords
+pin HavingWords -> ReportWords
+pin HeadingOf -> ReportWords
+pin HintOf -> ReportWords
+pin InPeriod -> ReportPeriod
+pin IsDateField -> ReportSource
+pin IsDurationMeasure -> ReportWords
+pin KeyOfCell -> OverviewAnswer
+pin Keyed -> ReportSource
+pin KindMark -> ReportWords
+pin LabelsOf -> ReportWords
+pin MeasureNamed -> ReportSource
+pin MeasureWords -> ReportWords
+pin MeasuresNamed -> ReportSource
+pin NameHint -> ReportSource
+pin NameOfMeasure -> OverviewAnswer
+pin NumberWords -> ReportWords
+pin OpenReport -> SavedReport
+pin OpenReportDesk -> ReportDesk
+pin OpenSavedReport -> SavedReport
+pin OverviewBreakdown -> OverviewAnswer
+pin OverviewCsvLink -> OverviewAnswer
+pin OverviewFor -> OverviewAnswer
+pin OverviewWords -> ReportSource
+pin PeriodOf -> ReportPeriod
+pin PeriodWords -> ReportPeriod
+pin PresetShort -> ReportPeriod
+pin PreviousOf -> ReportPeriod
+pin Quiet -> OverviewAnswer
+pin ReportChoices -> ReportQuery
+pin ReportCsv -> ReportExport
+pin ReportCsvLink -> ReportExport
+pin ReportCsvOf -> ReportExport
+pin ReportFields -> ReportQuery
+pin ReportPivots -> ReportSource
+pin ReportSourceOrNull -> ReportSource
+pin ReportSources -> ReportSource
+pin RunOver -> ReportQuery
+pin RunOverview -> OverviewAnswer
+pin RunReport -> ReportQuery
+pin RunSourceNow -> ReportQuery
+pin RunSourceReport -> ReportAnswer
+pin RunSourceRows -> ReportAnswer
+pin SafeFileName -> ReportExport
+pin SameScale -> ReportWords
+pin SaveReport -> SavedReport
+pin SavedReportsFor -> SavedReport
+pin SearchHint -> ReportSource
+pin SeriesOf -> ReportWords
+pin SourceForRoot -> ReportSource
+pin SourceOfMeasure -> OverviewAnswer
+pin SpecOf -> OverviewAnswer
+pin TableCols -> ReportWords
+pin TrailIn -> ReportWords
+pin TrailOf -> ReportWords
+pin TrailText -> ReportWords
+pin TrailWords -> ReportWords
+pin TrendWords -> OverviewAnswer
+pin WithParts -> ReportSource
+keep OverviewFigure
+keep ReportDimension
+keep ReportMeasure
+keep SavedReportLine
+keep SavedReportOpen
+private BucketWords
+private BucketsOf
+private CheckedSpecs
+private GroupNarrowing
+private KeyOfCell
+private NumberWords
+private OverviewBreakdown
+private OverviewFor
+private ReportSources
+private SpecOf
+private TrendWords
+
+## refused — your lines this run could not take; fix or remove each
+# private BucketWords: `BucketWords` is no declaration this plan moves into a type
+# private BucketsOf: `BucketsOf` is no declaration this plan moves into a type
+# private CheckedSpecs: `CheckedSpecs` is no declaration this plan moves into a type
+# private GroupNarrowing: `GroupNarrowing` is no declaration this plan moves into a type
+# private KeyOfCell: `KeyOfCell` is no declaration this plan moves into a type
+# private NumberWords: `NumberWords` is no declaration this plan moves into a type
+# private OverviewBreakdown: `OverviewBreakdown` is no declaration this plan moves into a type
+# private OverviewFor: `OverviewFor` is no declaration this plan moves into a type
+# private ReportSources: `ReportSources` is no declaration this plan moves into a type
+# private SpecOf: `SpecOf` is no declaration this plan moves into a type
+# private TrendWords: `TrendWords` is no declaration this plan moves into a type
+
+## rename list — old name, the tool's proposal, the name it gets. Edit the third column to choose another.
