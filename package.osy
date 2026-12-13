@@ -18,12 +18,12 @@
 //
 // Docs: osy docs reports-kit.
 package Osysharp.Reports {
-  version "2.0.0";
-  minPlatform "0.28.0";
+  version "2.1.0";
+  minPlatform "0.29.4";
   summary     "reports a team builds for itself — start from one thing the app keeps, pick fields by following its relations, group, measure (counts, totals, averages, medians and percentiles) and filter, all computed in the database as the reader may read it — read as figures, a table and a chart, exported as CSV, saved and shared by name.";
   model "model/**/*.osy";
   layout "Osysharp.Reports" members;
-  use Osysharp.Identity@0;
+  use Osysharp.Identity@1;
   // The compiler every report runs through — the platform's.
   use Osysharp.Explore;
   // The clock a day, a week and a month are counted on — the app's one time-zone setting.
